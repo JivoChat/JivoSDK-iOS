@@ -176,6 +176,10 @@ extension MessageMediaEntity {
         return CGSize(width: width, height: height)
     }
     
+    var isExternal: Bool {
+        return m_is_external
+    }
+    
     func pixelSize(minimum: CGFloat = 0, maximum: CGFloat = 0) -> (CGSize, JVMessageMediaSizingMode) {
         let width = CGFloat(m_width) / UIScreen.main.scale
         let height = CGFloat(m_height) / UIScreen.main.scale

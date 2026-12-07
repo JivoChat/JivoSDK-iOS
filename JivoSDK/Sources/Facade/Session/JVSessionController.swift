@@ -46,7 +46,7 @@ public final class JVSessionController: NSObject {
      > Warning: Please avoid calling this method while SDK is displayed onscreen
      */
     public func setup(widgetID: String, clientIdentity: JVClientIdentity) -> JVClient {
-        _setup(channelID: widgetID, clientIdentity: clientIdentity)
+        return _setup(channelID: widgetID, clientIdentity: clientIdentity)
     }
 
     @discardableResult

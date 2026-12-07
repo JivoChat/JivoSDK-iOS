@@ -282,6 +282,7 @@ final class ChatTimelineInteractor: UIResponder, JVChatTimelineInteractor {
             endpoint: endpointAccessorProvider().string,
             originURL: resultedURL,
             quality: .original,
+            byteLimit: nil,
             caching: .disabled,
             on: .main) { res in
                 print(res)

@@ -32,6 +32,7 @@ extension ClientSessionEntity {
             if let value = c.currentPage {
                 m_current_page = context.insert(of: PageEntity.self, with: value)
             }
+            
         }
     }
     
@@ -48,6 +49,8 @@ final class JVClientSessionGeneralChange: JVDatabaseModelChange {
     public let geo: JVClientSessionGeoGeneralChange?
     public let chatStartPage: JVPageGeneralChange?
     public let currentPage: JVPageGeneralChange?
+    public let clientID: Int64
+    public let widgetID: Int64
     
     required init(json: JsonElement) {
         if let value = json.has(key: "created_ts") {
@@ -71,8 +74,60 @@ final class JVClientSessionGeneralChange: JVDatabaseModelChange {
         lastIP = json["ip"].stringValue
         history = json["prechat_navigates"].parseList()
         geo = json.has(key: "geoip")?.parse() ?? json.has(key: "social")?.parse() ?? nil
-        chatStartPage = json["chat_start_page"].parse()
-        currentPage = json["prechat_navigates"].array?.first?.parse()
+        
+        if let _ = json.has(key: "current_page") {
+            currentPage = json["current_page"].parse()
+        } else if let prechatNavigates = json["prechat_navigates"].array {
+            currentPage = prechatNavigates.first?.parse()
+        } else {
+            currentPage = nil
+        }
+        
+        if let _ = json.has(key: "chat_start_page") {
+            chatStartPage = json["chat_start_page"].parse()
+        } else {
+            chatStartPage = nil
+        }
+        
+        clientID = 0
+        widgetID = 0
+        
+        super.init(json: json)
+    }
+    
+    init(json: JsonElement, clientID: Int64, widgetID: Int64) {
+        if let value = json.has(key: "created_ts") {
+            creationTS = value.doubleValue
+        }
+        else if let _ = json.has(key: "created_datetime") {
+            creationTS = nil
+        }
+        else {
+            creationTS = nil
+        }
+        
+        UTM = (json.has(key: "utm") ?? json).parse()
+        lastIP = json["ip"].stringValue
+        history = json["prechat_navigates"].parseList()
+        geo = json.has(key: "geoip")?.parse() ?? json.has(key: "social")?.parse() ?? nil
+        
+        if let _ = json.has(key: "current_page") {
+            currentPage = json["current_page"].parse()
+        } else if let prechatNavigates = json["prechat_navigates"].array {
+            currentPage = prechatNavigates.first?.parse()
+        } else {
+            currentPage = nil
+        }
+        
+        if let _ = json.has(key: "chat_start_page") {
+            chatStartPage = json["chat_start_page"].parse()
+        } else {
+            chatStartPage = nil
+        }
+        
+        self.clientID = clientID
+        self.widgetID = widgetID
+        
         super.init(json: json)
     }
 }

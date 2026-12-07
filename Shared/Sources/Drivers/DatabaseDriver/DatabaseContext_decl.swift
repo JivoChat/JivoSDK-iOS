@@ -33,6 +33,9 @@ protocol JVIDatabaseContext: AnyObject {
     @discardableResult
     func removeAll() -> Bool
     
+    @discardableResult
+    func removeAll(preserveClientSessions: Bool) -> Bool
+    
     func setValue(_ value: Int, for key: Int)
     func valueForKey(_ key: Int) -> Int?
     

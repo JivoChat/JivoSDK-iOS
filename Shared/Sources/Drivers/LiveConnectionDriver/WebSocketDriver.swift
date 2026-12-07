@@ -11,14 +11,24 @@ import JMCodingKit
 import JFWebSocket
 
 class WebSocketDriver: ILiveConnectionDriver {
-    var openHandler: ((JournalChild?) -> Void)?
-    var messageHandler: ((JournalChild?, Any) -> Void)?
-    var closeHandler: ((JournalChild?, Int, String, Error?) -> Void)?
+    var openHandler: ((JournalChild?, UUID?) -> Void)?
+    var messageHandler: ((JournalChild?, UUID?, Any) -> Void)?
+    var closeHandler: ((JournalChild?, UUID?, Int, String, Error?) -> Void)?
     
     var isConnecting: Bool {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
         return webSocket?.readyState == .connecting
     }
     var isConnected: Bool {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
         return webSocket?.readyState == .open
     }
     
@@ -40,6 +50,7 @@ class WebSocketDriver: ILiveConnectionDriver {
     private let jsonCoder = JsonCoder()
     private let websocketQueue: DispatchQueue
     private var webSocket: WebSocketVerbose?
+    private let socketLock = NSRecursiveLock()
     private var outgoingPackagesAccumulator: AccumulatorTool<(JsonElement?, Data)>
     private var incomingPackagesAccumulator: TimedAccumulatorTool<String>?
     private weak var pingTimer: Timer?
@@ -105,9 +116,14 @@ class WebSocketDriver: ILiveConnectionDriver {
         }
     }
     
-    func open(url: URL, withHeaders headers: [String: String]) {
+    func open(url: URL, withHeaders headers: [String: String], connectionTurn: UUID?) {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
         disconnect()
-        setupWebSocket(url: url)
+        setupWebSocket(url: url, connectionTurn: connectionTurn)
         
         var urlRequest = URLRequest(url: url)
         headers.forEach { pair in
@@ -186,28 +202,50 @@ class WebSocketDriver: ILiveConnectionDriver {
     }
     
     func close() {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
         webSocket?.close()
         invalidateTimers()
     }
     
     func disconnect() {
-        if let ws = webSocket {
-            closeHandler?(ws.chain, 0, String(), nil)
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
         }
         
-        close()
+        guard let socket = webSocket else {
+            return
+        }
         
-        webSocket?.event.open = { }
-        webSocket?.event.message = { _ in }
-        webSocket?.event.pong = { _ in }
-        webSocket?.event.end = { _, _, _, _ in }
+        tearDown(socket)
+        closeHandler?(socket.chain, socket.connectionTurn, 0, String(), nil)
+    }
+
+    private func tearDown(_ socket: WebSocketVerbose) {
+        // Detach before closing: a queued callback must not tear down a replacement socket.
         webSocket = nil
+        
+        socket.event.open = { }
+        socket.event.message = { _ in }
+        socket.event.pong = { _ in }
+        socket.event.end = { _, _, _, _ in }
+        socket.close()
+        invalidateTimers()
         
         incomingPackagesAccumulator?.removeAllAccumulatedItems()
         incomingPackagesAccumulator?.stop()
     }
     
     private func schedulePingTimer() {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
         pingTimer?.invalidate()
         pingTimer = {
             let timer = Timer(timeInterval: pingTimeInterval, repeats: true) { [weak self] timer in
@@ -221,6 +259,11 @@ class WebSocketDriver: ILiveConnectionDriver {
     }
     
     private func schedulePongTimer() {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
         pongTimer?.invalidate()
         pongTimer = {
             let timer = Timer(timeInterval: pongTimeInterval, repeats: false) { [weak self] timer in
@@ -236,10 +279,17 @@ class WebSocketDriver: ILiveConnectionDriver {
     private func invalidateTimers() {
         pingTimer?.invalidate()
         pongTimer?.invalidate()
+        pingTimer = nil
+        pongTimer = nil
     }
     
     private func pingTimerFired(_ timer: Timer) {
-        guard isConnected else {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
+        guard timer === pingTimer, isConnected else {
             return
         }
         
@@ -247,38 +297,101 @@ class WebSocketDriver: ILiveConnectionDriver {
     }
     
     private func pongTimerFired(_ timer: Timer) {
+        socketLock.lock()
+        defer {
+            socketLock.unlock()
+        }
+        
+        guard timer === pongTimer else {
+            return
+        }
+        
         webSocket?.chain?.journal(layer: .network, .full) {"WebSocket: disconnect as no Pong arrived"}
         disconnect()
     }
     
-    private func setupWebSocket(url: URL) {
+    private func setupWebSocket(url: URL, connectionTurn: UUID?) {
         let chain = journal(layer: .api) {"WebSocket: setup for\n\(url.absoluteString)"}
         
-        webSocket = WebSocketVerbose()
-        webSocket?.chain = chain
-        
-        webSocket?.eventQueue = websocketQueue
-        
-        webSocket?.event.open = { [weak self] in
-            self?.webSocketOpened(chain: chain)
+        let socket = WebSocketVerbose()
+        socket.chain = chain
+        socket.connectionTurn = connectionTurn
+        socket.eventQueue = websocketQueue
+        webSocket = socket
+
+        socket.event.open = { [weak self, weak socket] in
+            guard let self = self else {
+                return
+            }
+            
+            self.socketLock.lock()
+            defer {
+                self.socketLock.unlock()
+            }
+            
+            guard let socket = socket, self.webSocket === socket else {
+                return
+            }
+            
+            self.webSocketOpened(chain: chain, connectionTurn: connectionTurn)
         }
-        
-        webSocket?.event.message = { [weak self] message in
-            self?.webSocketReceived(chain: chain, message: message)
+
+        socket.event.message = { [weak self, weak socket] message in
+            guard let self = self else {
+                return
+            }
+            
+            self.socketLock.lock()
+            defer {
+                self.socketLock.unlock()
+            }
+            
+            guard let socket = socket, self.webSocket === socket else {
+                return
+            }
+            
+            self.webSocketReceived(chain: chain, connectionTurn: connectionTurn, message: message)
         }
-        
-        webSocket?.event.pong = { [weak self] pong in
-            self?.webSocketReceived(pong: pong)
+
+        socket.event.pong = { [weak self, weak socket] pong in
+            guard let self = self else {
+                return
+            }
+            
+            self.socketLock.lock()
+            defer {
+                self.socketLock.unlock()
+            }
+            
+            guard let socket = socket, self.webSocket === socket else {
+                return
+            }
+            
+            self.webSocketReceived(pong: pong)
         }
-        
-        webSocket?.event.end = { [weak self] code, reason, _, error in
-            self?.webSocketClosedConnection(chain: chain, withCode: code, reason: reason, andError: error)
+
+        socket.event.end = { [weak self, weak socket] code, reason, _, error in
+            guard let self = self else {
+                return
+            }
+            
+            self.socketLock.lock()
+            defer {
+                self.socketLock.unlock()
+            }
+            
+            guard let socket = socket, self.webSocket === socket else {
+                return
+            }
+            
+            self.tearDown(socket)
+            self.closeHandler?(chain, connectionTurn, code, reason, error)
         }
     }
     
-    private func webSocketOpened(chain: JournalChild) {
+    private func webSocketOpened(chain: JournalChild, connectionTurn: UUID?) {
         incomingPackagesAccumulator?.releaseBlock = { [weak self] messages in
-            self?.incomingPackagesAccumulatorReleased(chain: chain, withItems: messages)
+            self?.incomingPackagesAccumulatorReleased(chain: chain, connectionTurn: connectionTurn, withItems: messages)
         }
         
         incomingPackagesAccumulator?.removeAllAccumulatedItems()
@@ -286,10 +399,10 @@ class WebSocketDriver: ILiveConnectionDriver {
         schedulePingTimer()
         schedulePongTimer()
         
-        openHandler?(chain)
+        openHandler?(chain, connectionTurn)
     }
     
-    private func webSocketReceived(chain: JournalChild, message: Any) {
+    private func webSocketReceived(chain: JournalChild, connectionTurn: UUID?, message: Any) {
         func _validateEnding(_ body: String) -> String {
             var mutatingBody = signToRemove.flatMap {
                 return body.hasSuffix($0) ? String(body.dropLast($0.count)) : body
@@ -309,7 +422,7 @@ class WebSocketDriver: ILiveConnectionDriver {
         if isIncomingPackagesCaching {
             incomingPackagesAccumulator?.accumulate(_validateEnding(message))
         } else {
-            messageHandler?(chain, _validateEnding(message))
+            messageHandler?(chain, connectionTurn, _validateEnding(message))
         }
     }
     
@@ -317,14 +430,8 @@ class WebSocketDriver: ILiveConnectionDriver {
         schedulePongTimer()
     }
     
-    private func webSocketClosedConnection(chain: JournalChild, withCode code: Int, reason: String, andError error: Error?) {
-        closeHandler?(chain, code, reason, error)
-        
-        disconnect()
-    }
-    
-    private func incomingPackagesAccumulatorReleased(chain: JournalChild, withItems packages: [String]) {
+    private func incomingPackagesAccumulatorReleased(chain: JournalChild, connectionTurn: UUID?, withItems packages: [String]) {
         let accumulatedString = packages.joined()
-        messageHandler?(chain, accumulatedString)
+        messageHandler?(chain, connectionTurn, accumulatedString)
     }
 }

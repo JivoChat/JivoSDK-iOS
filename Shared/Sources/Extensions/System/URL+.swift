@@ -10,6 +10,7 @@ import Foundation
 import UIKit
 import CoreLocation
 import SwiftyNSException
+import SwiftMime
 
 enum JVUrlCommand {
     case addContact(phone: String, name: String)
@@ -208,6 +209,25 @@ extension URL {
         try? duplicate.setResourceValues(values)
         
         return duplicate
+    }
+    
+    func jv_possibleMime() -> String? {
+        let ext = pathExtension.lowercased()
+        return SwiftMime.mime(ext)
+    }
+    
+    static func connectable(to link: String) -> URL? {
+        guard let url = URL(string: link) else {
+            return nil
+        }
+        
+        let request = URLRequest(url: url)
+        if NSURLConnection.canHandle(request) {
+            return url
+        }
+        else {
+            return nil
+        }
     }
 }
 

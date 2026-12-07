@@ -120,6 +120,13 @@ class RemoteStorageSubFilesUp: IRemoteStorageSubEngineUp {
     }
     
     func handleProtoEvent(subject: IProtoEventSubject, context: ProtoEventContext?) {
+        if let failure = subject as? ProtoRestFailure,
+           failure.kindID == retrieveCredentialsKindID,
+           let object = context?.object as? CommonFileContext {
+            object.callback(.failure(.cannotPrepare))
+            return
+        }
+        
         switch subject as? RemoteStorageSubFilesProtoSubject {
         case .fileCredentials(let payload):
             handleFileCredentials(payload, context: context)

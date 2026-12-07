@@ -24,7 +24,19 @@ protocol ISdkSessionContext: AnyObject {
     var userIdentity: SdkSessionUserIdentity? { get }
     var localChatId: Int? { get }
     var authorizingPath: String? { get set }
-    func updateIdentity(_ value: SdkSessionUserIdentity?)
+    
+    var acceptedConfiguration: SdkSessionJWTPolicy.Configuration? { get }
+    func acceptConfiguration(_ configuration: SdkSessionJWTPolicy.Configuration, changingUserContext: Bool)
+    
+    var credentialsTurn: UUID? { get }
+    var userContextTurn: UUID? { get }
+    var rejectedCredentialsTurn: UUID? { get set }
+    var configRequestID: UUID? { get set }
+    
+    var currentConnection: SdkSessionConnectionSnapshot? { get }
+    func beginConnection(strategy: SdkSessionConnectionStrategy) -> SdkSessionConnectionSnapshot?
+    func invalidateConnection()
+    func invalidateUserContext()
     
     @discardableResult
     func raise(connectionState: SdkSessionConnectionState) -> Bool
@@ -58,6 +70,17 @@ enum SdkSessionConnectionState: Int {
     case identifying
     case connecting
     case connected
+}
+
+enum SdkSessionConnectionStrategy {
+    case login
+    case resume
+}
+
+struct SdkSessionConnectionSnapshot {
+    let credentialsTurn: UUID
+    let connectionTurn: UUID
+    let strategy: SdkSessionConnectionStrategy
 }
 
 struct SdkSessionEndpointConfig: Codable {
@@ -140,15 +163,7 @@ final class SdkSessionContext: ISdkSessionContext {
     
     var numberOfResumes = 0
     
-    private(set) var userIdentity: SdkSessionUserIdentity? {
-        didSet {
-            guard userIdentity != oldValue else {
-                return
-            }
-            
-            eventSignal.broadcast(.userIdentityChanged(userIdentity))
-        }
-    }
+    private(set) var userIdentity: SdkSessionUserIdentity?
     
     private(set) var localChatId: Int?
     
@@ -158,17 +173,61 @@ final class SdkSessionContext: ISdkSessionContext {
         }
     }
     
-    func updateIdentity(_ value: SdkSessionUserIdentity?) {
-        if let value = value {
-            localChatId = max(1, CRC32.encrypt(value.id ?? value.token))
-        }
-        else {
-            localChatId = nil
+    private(set) var acceptedConfiguration: SdkSessionJWTPolicy.Configuration?
+    func acceptConfiguration(_ configuration: SdkSessionJWTPolicy.Configuration, changingUserContext: Bool) {
+        if changingUserContext {
+            invalidateUserContext()
+            userContextTurn = UUID()
         }
         
-        userIdentity = value
+        let identity = SdkSessionUserIdentity(
+            input: configuration.token
+        )
+        
+        acceptedConfiguration = configuration
+        userIdentity = identity
+        localChatId = max(1, CRC32.encrypt(identity.id ?? identity.token))
+        
+        credentialsTurn = UUID()
+        rejectedCredentialsTurn = nil
+
+        if changingUserContext {
+            eventSignal.broadcast(.userIdentityChanged(identity))
+        }
     }
     
+    private(set) var credentialsTurn: UUID?
+    private(set) var userContextTurn: UUID?
+    var rejectedCredentialsTurn: UUID?
+    var configRequestID: UUID?
+
+    private(set) var currentConnection: SdkSessionConnectionSnapshot?
+    func beginConnection(strategy: SdkSessionConnectionStrategy) -> SdkSessionConnectionSnapshot? {
+        guard let credentialsTurn = credentialsTurn else {
+            return nil
+        }
+        
+        let snapshot = SdkSessionConnectionSnapshot(
+            credentialsTurn: credentialsTurn,
+            connectionTurn: UUID(),
+            strategy: strategy
+        )
+        
+        currentConnection = snapshot
+        
+        return snapshot
+    }
+
+    func invalidateConnection() {
+        currentConnection = nil
+    }
+
+    func invalidateUserContext() {
+        invalidateConnection()
+        userContextTurn = nil
+        configRequestID = nil
+    }
+
     @discardableResult
     func raise(connectionState value: SdkSessionConnectionState) -> Bool {
         if !reached(connectionState: value) {
@@ -190,11 +249,18 @@ final class SdkSessionContext: ISdkSessionContext {
     }
     
     func reset() {
+        invalidateUserContext()
         authorizationState = .unknown
         accountConfig = nil
+        endpointConfig = nil
+        acceptedConfiguration = nil
+        credentialsTurn = nil
+        rejectedCredentialsTurn = nil
         userIdentity = nil
+        localChatId = nil
         authorizingPath = nil
         numberOfResumes = 0
+        eventSignal.broadcast(.userIdentityChanged(nil))
     }
 }
 

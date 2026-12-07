@@ -82,7 +82,14 @@ class SdkChatSubStorage: BaseChattingSubStorage, ISdkChatSubStorage {
     
     @discardableResult
     override func storeMessage(change: JVDatabaseModelChange) -> MessageEntity? {
-        super.storeMessage(change: change)
+        if let messageId = change.integerKey?.value {
+            let secureLastMessageId = keychainDriver.userScope().retrieveAccessor(forToken: .chatLastMessageId)
+            if messageId > secureLastMessageId.number.jv_orZero {
+                secureLastMessageId.number = messageId
+            }
+        }
+        
+        return super.storeMessage(change: change)
     }
     
     func message(withLocalId localId: String) -> MessageEntity? {
@@ -213,7 +220,8 @@ class SdkChatSubStorage: BaseChattingSubStorage, ISdkChatSubStorage {
                 link: link,
                 size: dataSize,
                 width: width,
-                height: height
+                height: height,
+                isExternal: false
             )
             updates.append(.media(messageMediaChange))
             
@@ -225,7 +233,8 @@ class SdkChatSubStorage: BaseChattingSubStorage, ISdkChatSubStorage {
                 link: link,
                 size: 0,
                 width: 0,
-                height: 0
+                height: 0,
+                isExternal: false
             )
             updates.append(.media(messageMediaChange))
             
@@ -416,9 +425,10 @@ class SdkChatSubStorage: BaseChattingSubStorage, ISdkChatSubStorage {
     @discardableResult
     func markMessagesAsSeen(chat: ChatEntity, till messageId: Int) -> [MessageEntity] {
         let filter = NSPredicate(
-            format: "(m_chat_id == %lld OR m_chat_id == 0) AND m_is_hidden == false AND m_status != %@",
+            format: "(m_chat_id == %lld OR m_chat_id == 0) AND m_id > 0 AND m_id <= %lld AND m_is_hidden == false AND m_status != %@",
             argumentArray: [
                 chat.ID,
+                messageId,
                 JVMessageStatus.seen.rawValue
             ]
         )
@@ -582,7 +592,7 @@ class SdkChatSubStorage: BaseChattingSubStorage, ISdkChatSubStorage {
                             return .status(.delivered)
                         }
                         
-                        if entireId.messageId < lastSeenMessageId {
+                        if entireId.messageId <= lastSeenMessageId {
                             return .status(.seen)
                         }
                         else {
@@ -599,7 +609,8 @@ class SdkChatSubStorage: BaseChattingSubStorage, ISdkChatSubStorage {
                         link: media.link,
                         size: 0,
                         width: 0,
-                        height: 0
+                        height: 0,
+                        isExternal: media.isExternal
                     )
                     
                     accumulatingUpdates += [.media(messageMediaChange)]

@@ -36,6 +36,8 @@ extension ErrorRendererConfiguration {
                 switch error {
                 case .notFound:
                     return loc["JV_FileAttachment_LinkStatus_Expired", "file_download_expired"]
+                case .tooLarge:
+                    return loc["JV_FileAttachment_RemoteStatus_TooLarge", "file_download_too_large"]
                 default:
                     return loc["JV_FileAttachment_LinkStatus_Unavailable", "file_download_unavailable"]
                 }

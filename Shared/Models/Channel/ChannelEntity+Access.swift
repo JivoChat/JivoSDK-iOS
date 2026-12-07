@@ -169,7 +169,7 @@ extension ChannelEntity {
     }
     
     var siteURL: URL? {
-        guard let m_site_url = m_site_url else { return nil}
+        guard let m_site_url = m_site_url else { return nil }
         if #available(iOS 17.0, *) {
             return URL(string: m_site_url, encodingInvalidCharacters: false)
         } else {

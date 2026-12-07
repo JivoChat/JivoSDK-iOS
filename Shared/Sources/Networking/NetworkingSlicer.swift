@@ -11,6 +11,7 @@ import Foundation
 protocol INetworkingSlicer: AnyObject {
     var signal: JVBroadcastTool<[NetworkingEventBundle]> { get }
     func take(_ bundle: NetworkingEventBundle)
+    func flush()
 }
 
 final class NetworkingSlicer: INetworkingSlicer {
@@ -24,6 +25,7 @@ final class NetworkingSlicer: INetworkingSlicer {
     private let defaultTimeInterval: TimeInterval
     private let prolongedTimeInterval: TimeInterval
     private let timersTolerance: TimeInterval
+    private let outputThread: JVIDispatchThread?
     
     private let state: State
     private final class State {
@@ -56,10 +58,11 @@ final class NetworkingSlicer: INetworkingSlicer {
     
     // MARK: - Init/deinit
     
-    init(namespace: String, defaultTimeInterval: TimeInterval, prolongedTimeInterval: TimeInterval, timersTolerance: TimeInterval = 0) {
+    init(namespace: String, defaultTimeInterval: TimeInterval, prolongedTimeInterval: TimeInterval, timersTolerance: TimeInterval = 0, outputThread: JVIDispatchThread? = nil) {
         self.defaultTimeInterval = defaultTimeInterval
         self.prolongedTimeInterval = prolongedTimeInterval
         self.timersTolerance = timersTolerance
+        self.outputThread = outputThread
         
         state = State(namespace: namespace)
     }
@@ -71,7 +74,17 @@ final class NetworkingSlicer: INetworkingSlicer {
     // MARK: - Public methods
     
     func take(_ bundle: NetworkingEventBundle) {
-        state.async { [weak self] ref in
+        let bundles: [NetworkingEventBundle] = state.sync { [weak self] ref in
+            // A single accumulator, never a registry of per-attempt buffers.
+            let previous: [NetworkingEventBundle]
+            if let first = ref.accumulatedBundles.first, first.context?.connectionTurn != bundle.context?.connectionTurn {
+                previous = ref.accumulatedBundles
+                ref.accumulatedBundles.removeAll()
+            }
+            else {
+                previous = []
+            }
+            
             ref.accumulatedBundles.append(bundle)
             
             if !ref.isTimingStarted {
@@ -80,7 +93,22 @@ final class NetworkingSlicer: INetworkingSlicer {
                     self?.sync_initializeTimers()
                 }
             }
+            
+            return previous
         }
+        
+        deliver(bundles)
+    }
+
+    // With outputThread configured, take/flush and signal delivery belong to that thread.
+    func flush() {
+        let bundles: [NetworkingEventBundle] = state.sync { ref in
+            let result = ref.accumulatedBundles
+            ref.accumulatedBundles.removeAll()
+            return result
+        }
+        
+        deliver(bundles)
     }
     
     // MARK: - Private methods
@@ -161,13 +189,26 @@ final class NetworkingSlicer: INetworkingSlicer {
     }
     
     private func broadcastAccumulatedPackages() {
-        let bundles: [NetworkingEventBundle] = state.sync { ref in
-            let result = ref.accumulatedBundles
-            ref.accumulatedBundles = []
-            return result
+        if let outputThread = outputThread {
+            // Do not extract on main and deliver later: a close could overtake that batch.
+            outputThread.async { [weak self] in
+                self?.flush()
+            }
+        }
+        else {
+            flush()
+        }
+    }
+
+    private func deliver(_ bundles: [NetworkingEventBundle]) {
+        guard !bundles.isEmpty else {
+            return
         }
         
-        if !bundles.isEmpty {
+        if outputThread != nil {
+            signal.broadcast(bundles)
+        }
+        else {
             DispatchQueue.main.async { [weak self] in
                 self?.signal.broadcast(bundles)
             }

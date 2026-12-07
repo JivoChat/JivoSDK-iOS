@@ -56,7 +56,7 @@ class MockedSDKRestConnectionDriver: IRestConnectionDriver {
     private let urlSession: URLSession
     private let coder = JsonCoder()
     private var activeMutex = NSLock()
-    private var activeRequests: [URL: RepeatingRequest]
+    private var activeRequests: [UUID: (behavior: RestConnectionBehavior, completion: (Result<RestConnectionResult, RestConnectionFailure>) -> Void)]
     
     init(responseRules: [RestMockedResponseRule]) {
         self.responseRules = responseRules
@@ -65,29 +65,25 @@ class MockedSDKRestConnectionDriver: IRestConnectionDriver {
         activeRequests = Dictionary()
     }
     
-    func request(url: URL, options: RestRequestOptions, networkingHelper: INetworkingHelper, callback: ((RestConnectionResult) -> Void)?) {
-//        let query = options.query
-//            .reduce(JsonElement()) { buffer, item in buffer.merged(with: item) }
-//            .dictObject
-//            .map { item in URLQueryItem(name: item.key, value: String(describing: item.value)) }
-        
-        let operation = RepeatingRequest(repeatsCountLimit: 3) { [weak self] repeatingRequest in
-            if let mockedResponse = self?.responseRules.compactMap({ $0.respond(to: url) }).first {
-                DispatchQueue.main.asyncAfter(deadline: .now() + mockedResponse.delay) {
-                    self?.activeMutex.lock()
-                    self?.activeRequests.removeValue(forKey: url)
-                    self?.activeMutex.unlock()
-                    
-                    callback?(mockedResponse.result)
-                }
-            }
-        }
+    func request(url: URL, options: RestRequestOptions, networkingHelper: INetworkingHelper, callback: ((Result<RestConnectionResult, RestConnectionFailure>) -> Void)?) {
+        let operationID = UUID()
         
         activeMutex.lock()
-        activeRequests[url] = operation
+        activeRequests[operationID] = (options.behavior, { callback?($0) })
         activeMutex.unlock()
+
+        let response = responseRules.compactMap { $0.respond(to: url) }.first
+        let delay = response?.delay ?? 0
         
-        operation.perform()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
+            activeMutex.lock()
+            let operation = activeRequests.removeValue(forKey: operationID)
+            activeMutex.unlock()
+            
+            operation?.completion(
+                response.map { .success($0.result) } ?? .failure(.unavailable)
+            )
+        }
     }
     
     func upload(file: HTTPFileConfig, config: HTTPFileUploadConfig, callback: @escaping (HTTPUploadAck) -> Void) {
@@ -97,9 +93,31 @@ class MockedSDKRestConnectionDriver: IRestConnectionDriver {
     }
     
     func cancelActiveRequests() {
+        cancelRequests(backgroundOnly: false)
     }
-    
+
     func cancelBackgroundRequests() {
+        cancelRequests(backgroundOnly: true)
+    }
+
+    private func cancelRequests(backgroundOnly: Bool) {
+        activeMutex.lock()
+        
+        let cancelled = activeRequests.filter { _, operation in
+            if !backgroundOnly { return true }
+            if case .ephemeral = operation.behavior { return true }
+            return false
+        }
+        
+        cancelled.keys.forEach {
+            activeRequests.removeValue(forKey: $0)
+        }
+        
+        activeMutex.unlock()
+        
+        DispatchQueue.main.async {
+            cancelled.values.forEach { $0.completion(.failure(.cancelled)) }
+        }
     }
     
     private func handleRestRequestCompletion(

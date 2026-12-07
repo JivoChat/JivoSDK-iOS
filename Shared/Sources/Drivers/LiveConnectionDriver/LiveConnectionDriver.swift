@@ -66,9 +66,9 @@ let connectionNotReachableCode = 1009
 let connectionSecureFailureCode = 1200
 
 protocol ILiveConnectionDriver: AnyObject {
-    var openHandler: ((JournalChild?) -> Void)? { get set }
-    var messageHandler: ((JournalChild?, Any) -> Void)? { get set }
-    var closeHandler: ((JournalChild?, Int, String, Error?) -> Void)? { get set }
+    var openHandler: ((JournalChild?, UUID?) -> Void)? { get set }
+    var messageHandler: ((JournalChild?, UUID?, Any) -> Void)? { get set }
+    var closeHandler: ((JournalChild?, UUID?, Int, String, Error?) -> Void)? { get set }
     
     var isConnecting: Bool { get }
     var isConnected: Bool { get }
@@ -80,13 +80,19 @@ protocol ILiveConnectionDriver: AnyObject {
     func startCaching()
     func stopCaching(flush: Bool)
     
-    func open(url: URL, withHeaders headers: [String: String])
+    func open(url: URL, withHeaders headers: [String: String], connectionTurn: UUID?)
     func send(json: JsonElement, supportsCaching: Bool)
     func send(command: String, body: JsonElement, supportsCaching: Bool)
     func call(method: String, params: JsonElement, supportsCaching: Bool) -> Int
     func send(plain: String, supportsCaching: Bool)
     func close()
     func disconnect()
+}
+
+extension ILiveConnectionDriver {
+    func open(url: URL, withHeaders headers: [String: String]) {
+        open(url: url, withHeaders: headers, connectionTurn: nil)
+    }
 }
 
 final class LiveConnectionDriver: ILiveConnectionDriver {
@@ -96,9 +102,9 @@ final class LiveConnectionDriver: ILiveConnectionDriver {
         case caching(sinceDate: Date)
     }
     
-    var openHandler: ((JournalChild?) -> Void)?
-    var messageHandler: ((JournalChild?, Any) -> Void)?
-    var closeHandler: ((JournalChild?, Int, String, Error?) -> Void)?
+    var openHandler: ((JournalChild?, UUID?) -> Void)?
+    var messageHandler: ((JournalChild?, UUID?, Any) -> Void)?
+    var closeHandler: ((JournalChild?, UUID?, Int, String, Error?) -> Void)?
     
     private let jsonCoder = JsonCoder()
     @JVSafeDispatching private var websocketQueue = generateWebSocketQueue()
@@ -178,7 +184,7 @@ final class LiveConnectionDriver: ILiveConnectionDriver {
         }
     }
     
-    func open(url: URL, withHeaders headers: [String: String]) {
+    func open(url: URL, withHeaders headers: [String: String], connectionTurn: UUID?) {
         disconnect()
         cacheState = (flushingInterval > 0 ? .waiting : .disabled)
 
@@ -196,7 +202,7 @@ final class LiveConnectionDriver: ILiveConnectionDriver {
                 self.wasConnected = true
                 self.incomingCachedPackets.removeAll()
                 self.reshedulePinging()
-                self.openHandler?(chain)
+                self.openHandler?(chain, connectionTurn)
             }
         }
         
@@ -207,7 +213,7 @@ final class LiveConnectionDriver: ILiveConnectionDriver {
                     
                     self.stopPonging()
                     self.reshedulePinging()
-                    self.messageHandler?(chain, body)
+                    self.messageHandler?(chain, connectionTurn, body)
                 }
             }
             
@@ -311,19 +317,19 @@ final class LiveConnectionDriver: ILiveConnectionDriver {
                 if let customCode = self.closingCode {
                     self.closingCode = nil
                     self.wasConnected = false
-                    self.closeHandler?(chain, customCode, reason, nil)
+                    self.closeHandler?(chain, connectionTurn, customCode, reason, nil)
                 }
                 else if !self.wasConnected {
                     if String(describing: error).contains("-9802)") {
-                        self.closeHandler?(chain, abs(NSURLErrorSecureConnectionFailed), reason, error)
+                        self.closeHandler?(chain, connectionTurn, abs(NSURLErrorSecureConnectionFailed), reason, error)
                     }
                     else {
-                        self.closeHandler?(chain, abs(NSURLErrorNotConnectedToInternet), reason, error)
+                        self.closeHandler?(chain, connectionTurn, abs(NSURLErrorNotConnectedToInternet), reason, error)
                     }
                 }
                 else {
                     self.wasConnected = false
-                    self.closeHandler?(chain, code, reason, error)
+                    self.closeHandler?(chain, connectionTurn, code, reason, error)
                 }
             }
         }

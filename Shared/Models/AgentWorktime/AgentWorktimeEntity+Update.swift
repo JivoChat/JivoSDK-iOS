@@ -186,6 +186,12 @@ final class JVAgentWorktimeGeneralChange: JVDatabaseModelChange, Codable {
     
     override var isValid: Bool {
         guard agentID > 0 else { return false }
+        
+        if enabled {
+            let starts = [monStart, tueStart, wedStart, thuStart, friStart, satStart, sunStart]
+            if starts.contains(where: { $0.isEmpty }) { return false }
+        }
+        
         return true
     }
     

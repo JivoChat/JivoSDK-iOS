@@ -171,6 +171,13 @@ final class RemoteStorageSubMediaUp: IRemoteStorageSubEngineUp {
     }
     
     func handleProtoEvent(subject: IProtoEventSubject, context: ProtoEventContext?) {
+        if let failure = subject as? ProtoRestFailure,
+           failure.kindID == retrieveCredentialsKindID,
+           let object = context?.object as? CommonFileContext {
+            object.callback(.failure(.unknown(statusCode: nil, error: failure.failure)))
+            return
+        }
+        
         switch subject as? RemoteStorageSubMediaProtoSubject {
         case .mediaCredentials(let payload):
             handleMediaCredentials(payload, context: context)

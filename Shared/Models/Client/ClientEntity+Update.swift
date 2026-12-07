@@ -271,10 +271,25 @@ final class JVClientGeneralChange: JVDatabaseModelChange {
             visitsNumber = json["visits_count"].int
             assignedAgentID = ci["assigned_agent_id"].int
             navigatesNumber = json["navigated_count"].int
-            activeSession = ci.parse()
             socialLinks = [:]
             customData = ci["custom_data"].parseList()
             hasStartup = (json["startup_seconds"].int != nil)
+            
+            if let sessionJson = ci["sessions"].arrayValue.first {
+                activeSession = JVClientSessionGeneralChange(
+                    json: sessionJson,
+                    clientID: Int64(json["client_id"].intValue),
+                    widgetID: Int64(json["widget_id"].intValue)
+                )
+                
+                processAvitoPages(
+                    from: sessionJson,
+                    clientID: Int64(json["client_id"].intValue),
+                    widgetID: Int64(json["widget_id"].intValue)
+                )
+            } else {
+                activeSession = nil
+            }
         }
         else {
             ID = json["client_id"].intValue
@@ -291,10 +306,25 @@ final class JVClientGeneralChange: JVDatabaseModelChange {
             visitsNumber = json["visits_count"].int
             assignedAgentID = json["assigned_agent_id"].int
             navigatesNumber = json["navigated_count"].int
-            activeSession = json["sessions"].arrayValue.first?.parse()
             socialLinks = _parseSocialLinks(source: json["social"])
             customData = json["custom_data"].parseList()
             hasStartup = true
+            
+            if let sessionJson = json["sessions"].arrayValue.first {
+                activeSession = JVClientSessionGeneralChange(
+                    json: sessionJson,
+                    clientID: Int64(json["client_id"].intValue),
+                    widgetID: Int64(json["widget_id"].intValue)
+                )
+                
+                processAvitoPages(
+                    from: sessionJson,
+                    clientID: Int64(json["client_id"].intValue),
+                    widgetID: Int64(json["widget_id"].intValue)
+                )
+            } else {
+                activeSession = nil
+            }
         }
         
         chatID = json["chat_id"].int
@@ -603,6 +633,64 @@ final class JVClientResetChange: JVDatabaseModelChange {
 
     required init(json: JsonElement) {
         fatalError("init(json:) has not been implemented")
+    }
+}
+
+fileprivate func processAvitoPages(
+    from sessionJson:
+    JsonElement,
+    clientID: Int64,
+    widgetID: Int64
+) {
+    guard let prechatNavigates = sessionJson["prechat_navigates"].array else {
+        print("[AVITO_CACHE] No prechat_navigates found")
+        return
+    }
+    
+    print("[AVITO_CACHE] Processing prechat_navigates for client \(clientID), widget \(widgetID)")
+    print("[AVITO_CACHE] Found \(prechatNavigates.count) navigation entries")
+    
+    prechatNavigates.forEach { navigate in
+        let url = navigate["url"].string ?? ""
+        let title = navigate["title"].stringValue
+        let time = navigate["time"].string
+        
+        print("[AVITO_CACHE] Processing: \(title) - \(url)")
+        
+        guard url.contains("avito.ru") else {
+            print("[AVITO_CACHE] Skipping non-avito URL")
+            return
+        }
+        
+        print("[AVITO_CACHE] Found avito page! Saving to UserDefaults...")
+        
+        AvitoPageCacheService.shared.saveAvitoPage(
+            url: url,
+            title: title,
+            time: time,
+            clientID: clientID,
+            widgetID: widgetID
+        )
+    }
+    
+    if let _ = sessionJson.has(key: "current_page") {
+        AvitoPageCacheService.shared.saveAvitoPage(
+            url: sessionJson["current_page"]["url"].stringValue,
+            title: sessionJson["current_page"]["title"].stringValue,
+            time: nil,
+            clientID: clientID,
+            widgetID: widgetID
+        )
+    }
+
+    if let _ = sessionJson.has(key: "chat_start_page") {
+        AvitoPageCacheService.shared.saveAvitoPage(
+            url: sessionJson["chat_start_page"]["url"].stringValue,
+            title: sessionJson["chat_start_page"]["title"].stringValue,
+            time: nil,
+            clientID: clientID,
+            widgetID: widgetID
+        )
     }
 }
 

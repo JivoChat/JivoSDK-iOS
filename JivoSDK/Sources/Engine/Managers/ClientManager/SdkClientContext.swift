@@ -47,10 +47,11 @@ final class SdkClientContext: ISdkClientContext {
         clientId = value
         eventSignal.broadcast(.clientIdChanged(clientId))
 
+        let clientHash = calculateClientHash(clientId: value.jv_orEmpty)
         thread.async { [unowned self] in
             databaseDriver.readwrite { [unowned self] context in
-                self.client.m_id = Int64(self.clientHash)
-                self.client.m_public_id = self.clientId.jv_orEmpty
+                self.client.m_id = Int64(clientHash)
+                self.client.m_public_id = value.jv_orEmpty
                 
                 if value == nil {
                     self.client.apply(context: context, change: JVClientResetChange(ID: 1))
@@ -75,7 +76,7 @@ final class SdkClientContext: ISdkClientContext {
     }
     
     var clientHash: Int {
-        return CRC32.encrypt(clientId.jv_orEmpty)
+        return calculateClientHash(clientId: clientId.jv_orEmpty)
     }
     
     var personalNamespace: String? {
@@ -119,5 +120,9 @@ final class SdkClientContext: ISdkClientContext {
         personalNamespace = nil
         licensing = nil
         contactInfo = .init()
+    }
+    
+    private func calculateClientHash(clientId: String?) -> Int {
+        return CRC32.encrypt(clientId.jv_orEmpty)
     }
 }

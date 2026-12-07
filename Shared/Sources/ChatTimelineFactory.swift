@@ -125,6 +125,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
 
     private let botSenderUUID = UUID().uuidString
     private let noneSenderUUID = UUID().uuidString
+    private let externalByteLimit = Int64(5) * 1024 * 1024 // 5 MB
     
     init(userContext: IBaseUserContext,
          databaseDriver: JVIDatabaseDriver,
@@ -400,9 +401,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
             ),
             payload: JMTimelineSystemInfo(
                 icon: message.contextImageURL(transparent: false),
-                text: systemMessagingService.generatePreviewPlain(
-                    isGroup: isGroup,
-                    message: message),
+                text: message.text,
                 style: _generateSystemItem_style(
                     font: obtainSystemSmallFont(),
                     textColor: .secondaryForeground,
@@ -421,18 +420,20 @@ final class ChatTimelineFactory: JMTimelineFactory {
         textColor: JVDesignColorUsage,
         alignment: NSTextAlignment
     ) -> JMTimelineCompositePlainStyle {
+        let boldFont = obtainBoldFont(matching: font)
+        let italicsFont = obtainItalicsFont(matching: font)
         return JMTimelineCompositePlainStyle(
             textColor: JVDesign.colors.resolve(usage: textColor),
             identityColor: JVDesign.colors.resolve(usage: .identityDetectionForeground),
             linkColor: JVDesign.colors.resolve(usage: .linkDetectionForeground),
             font: font,
-            boldFont: nil,
-            italicsFont: nil,
+            boldFont: boldFont,
+            italicsFont: italicsFont,
             strikeFont: nil,
             lineHeight: 17,
             alignment: alignment,
             underlineStyle: nil,
-            parseMarkdown: false
+            parseMarkdown: true
         )
     }
     
@@ -1216,6 +1217,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
         let messageInfo = JMTimelineMessagePhotoInfo(
             quotedMessage: message.quotedMessage,
             url: url,
+            byteLimit: media.isExternal ? externalByteLimit : nil,
             width: Int(media.originalSize.width),
             height: Int(media.originalSize.height),
             caption: media.caption,
@@ -1645,6 +1647,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
             let messageInfo = JMTimelineMessagePhotoInfo(
                 quotedMessage: message.quotedMessage,
                 url: url,
+                byteLimit: nil,
                 width: Int(media.originalSize.width),
                 height: Int(media.originalSize.height),
                 caption: nil,
@@ -1909,6 +1912,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
         let palette = obtainItemPalette(for: message)
         let sender = detectSenderType(for: message)
         let isFailure = message.delivery.isFailure
+        let baseFont = obtainCommentFont(isDeleted: message.isDeleted)
         
         let messageInfo = JMTimelineMessagePlainInfo(
             quotedMessage: message.quotedMessage,
@@ -1917,14 +1921,14 @@ final class ChatTimelineFactory: JMTimelineFactory {
                 textColor: _generateCommentItem_textColor(sender: sender, isDeleted: message.isDeleted),
                 identityColor: JVDesign.colors.resolve(usage: .identityDetectionForeground),
                 linkColor: JVDesign.colors.resolve(usage: .linkDetectionForeground),
-                font: obtainCommentFont(isDeleted: message.isDeleted),
-                boldFont: nil,
-                italicsFont: nil,
+                font: baseFont,
+                boldFont: obtainBoldFont(matching: baseFont),
+                italicsFont: obtainItalicsFont(matching: baseFont),
                 strikeFont: nil,
                 lineHeight: 22,
                 alignment: .natural,
                 underlineStyle: .single,
-                parseMarkdown: false
+                parseMarkdown: true
             )
         )
         
@@ -2608,6 +2612,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
         let storyInfo = JMTimelineMessagePhotoInfo(
             quotedMessage: message.quotedMessage,
             url: url,
+            byteLimit: nil,
             width: Int(UIScreen.main.bounds.width * 0.4),
             height: Int(UIScreen.main.bounds.width * 0.62),
             caption: nil,
@@ -2790,6 +2795,7 @@ final class ChatTimelineFactory: JMTimelineFactory {
         let storyInfo = JMTimelineMessagePhotoInfo(
             quotedMessage: message.quotedMessage,
             url: url,
+            byteLimit: nil,
             width: Int(UIScreen.main.bounds.width * 0.4),
             height: Int(UIScreen.main.bounds.width * 0.62),
             caption: nil,
@@ -3221,6 +3227,32 @@ final class ChatTimelineFactory: JMTimelineFactory {
     
     private func obtainSmallSystemFont() -> UIFont {
         return JVDesign.fonts.resolve(.regular(12), scaling: .caption1)
+    }
+    
+    private func obtainSmallBoldSystemFont() -> UIFont {
+        return JVDesign.fonts.resolve(.bold(12), scaling: .caption1)
+    }
+    
+    private func obtainSmallItalicsSystemFont() -> UIFont {
+        return JVDesign.fonts.resolve(.italics(12), scaling: .caption1)
+    }
+    
+    private func obtainBoldFont(matching base: UIFont) -> UIFont {
+        if base.pointSize >= 16 {
+            return JVDesign.fonts.resolve(.bold(16), scaling: .callout)
+        }
+        else {
+            return obtainSmallBoldSystemFont()
+        }
+    }
+    
+    private func obtainItalicsFont(matching base: UIFont) -> UIFont {
+        if base.pointSize >= 16 {
+            return JVDesign.fonts.resolve(.italics(16), scaling: .callout)
+        }
+        else {
+            return obtainSmallItalicsSystemFont()
+        }
     }
     
     private func obtainTimepointFont() -> UIFont {

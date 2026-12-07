@@ -70,6 +70,7 @@ final class JMTimelineCompositePhotoBlock: JMTimelineBlock {
     
     func configure(
         url: URL,
+        byteLimit: Int64?,
         originalSize: CGSize,
         cropped: Bool,
         allowFullscreen: Bool,
@@ -93,7 +94,7 @@ final class JMTimelineCompositePhotoBlock: JMTimelineBlock {
         waitingIndicator.startAnimating()
         
         let canvasWidth = originalSize.width * UIScreen.main.scale
-        provider.retrieveResource(from: url, canvasWidth: canvasWidth) { [weak self] resource in
+        provider.retrieveResource(from: url, byteLimit: byteLimit, canvasWidth: canvasWidth) { [weak self] resource in
             guard let `self` = self, url == self.originalUrl else {
                 return
             }
@@ -117,7 +118,15 @@ final class JMTimelineCompositePhotoBlock: JMTimelineBlock {
                 self.ensureRenderer(ErrorRenderer.self).configure(
                     image: self.errorRendererConfiguration.image,
                     errorDescription: self.errorRendererConfiguration.errorDescriptionProvider(error),
-                    style: self.errorRendererConfiguration.style)
+                    style: self.errorRendererConfiguration.style,
+                    tapHandler: { [weak self] in
+                        switch error {
+                        case .tooLarge:
+                            self?.interactor?.follow(url: url, interaction: .shortTap)
+                        default:
+                            break
+                        }
+                    })
             default:
                 break
             }

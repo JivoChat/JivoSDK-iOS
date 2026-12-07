@@ -25,13 +25,13 @@ class BaseViewController<Satellite: BaseViewControllerSatellite>: UIViewControll
         case appear
         case layout
     }
-
-//    let satellite: AppEngineUIC?
-
+    
+    //    let satellite: AppEngineUIC?
+    
     let satellite: Satellite?
     
     var jumpBackHandler: (() -> Bool)?
-
+    
     private let onceAppearedToken = UUID()
     private let onceLayoutToken = UUID()
     
@@ -42,7 +42,7 @@ class BaseViewController<Satellite: BaseViewControllerSatellite>: UIViewControll
         
         extendedLayoutIncludesOpaqueBars = false
         
-        navigationItem.backBarButtonItem = UIBarButtonItem(
+        navigationItem.backBarButtonItem = JVBarButtonItem(
             title: String(),
             style: .plain,
             target: nil,
@@ -58,9 +58,9 @@ class BaseViewController<Satellite: BaseViewControllerSatellite>: UIViewControll
         super.viewDidLoad()
         view.backgroundColor = JVDesign.colors.resolve(usage: .primaryBackground)
     }
-
+    
     func replaceBackButton(action: Selector) {
-        let backItem = UIBarButtonItem(
+        let backItem = JVBarButtonItem(
             image: JVDesign.icons.find(preset: .back),
             style: .plain,
             target: self,
@@ -71,23 +71,23 @@ class BaseViewController<Satellite: BaseViewControllerSatellite>: UIViewControll
         
         navigationItem.leftBarButtonItem = backItem
     }
-
+    
     func removeBackButton() {
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
+        navigationItem.leftBarButtonItem = JVBarButtonItem(
             title: nil,
             style: .plain,
             target: nil,
             action: nil
         )
     }
-
+    
     func executeOnce(reason: ExecutionReason, block: () -> Void) {
         switch reason {
         case .appear: DispatchQueue.jv_once(token: onceAppearedToken, block: block)
         case .layout: DispatchQueue.jv_once(token: onceLayoutToken, block: block)
         }
     }
-
+    
     func contentTopMargin() -> CGFloat {
         return safeAreaInsets.top
     }
@@ -99,12 +99,12 @@ class BaseViewController<Satellite: BaseViewControllerSatellite>: UIViewControll
     func shouldActivateInteractiveGesture() -> Bool {
         return true
     }
-
+    
     func jumpBack(animated: Bool) {
         if jumpBackHandler?() == true {
             return
         }
-
+        
         navigationController?.popViewController(animated: animated)
     }
     
@@ -114,7 +114,7 @@ class BaseViewController<Satellite: BaseViewControllerSatellite>: UIViewControll
     func preferredSize(for width: CGFloat) -> CGSize {
         return .zero
     }
-
+    
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         satellite?.viewWillAppear(viewController: self)

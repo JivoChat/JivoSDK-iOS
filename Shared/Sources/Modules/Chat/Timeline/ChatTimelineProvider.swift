@@ -14,7 +14,7 @@ import JMCodingKit
 
 protocol JVChatTimelineProvider: JMTimelineProvider {
     func mentionProvider(origin: JMMarkdownMentionOrigin) -> JMMarkdownMentionMeta?
-    func retrieveResource(from url: URL, canvasWidth: CGFloat, completion: @escaping (RemoteStorageFileResource?) -> Void)
+    func retrieveResource(from url: URL, byteLimit: Int64?, canvasWidth: CGFloat, completion: @escaping (RemoteStorageFileResource?) -> Void)
     func requestWaveformPoints(from url: URL, completion: @escaping (RemoteStorageFileResource?) -> Void)
     func formattedDateForTaskNotification(_ date: Date) -> String
 }
@@ -68,11 +68,12 @@ final class ChatTimelineProvider: JVChatTimelineProvider {
         return mentionProviderBridge(origin)
     }
     
-    func retrieveResource(from url: URL, canvasWidth: CGFloat, completion: @escaping (RemoteStorageFileResource?) -> Void) {
+    func retrieveResource(from url: URL, byteLimit: Int64?, canvasWidth: CGFloat, completion: @escaping (RemoteStorageFileResource?) -> Void) {
         remoteStorageService.retrieveFile(
             endpoint: endpointAccessorProvider().string,
             originURL: url,
             quality: .preview(width: canvasWidth),
+            byteLimit: byteLimit,
             caching: .enabled,
             on: .main,
             callback: completion)
@@ -83,6 +84,7 @@ final class ChatTimelineProvider: JVChatTimelineProvider {
             endpoint: endpointAccessorProvider().string,
             originURL: url,
             quality: .preview(width: CGFloat(1024)),
+            byteLimit: nil,
             caching: .enabled,
             on: .main,
             callback: completion

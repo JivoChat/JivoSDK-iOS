@@ -408,7 +408,8 @@ extension MessageEntity {
                         link: link,
                         size: dataSize,
                         width: width,
-                        height: height
+                        height: height,
+                        isExternal: false
                     )
                 )
                 
@@ -424,7 +425,8 @@ extension MessageEntity {
                         link: link,
                         size: size,
                         width: 0,
-                        height: 0
+                        height: 0,
+                        isExternal: false
                     )
                 )
                 

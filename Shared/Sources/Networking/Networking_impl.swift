@@ -35,7 +35,7 @@ final class Networking: INetworking {
     private let jsonPrivacyTool: JVJsonPrivacyTool
     private let urlBuilder: NetworkingUrlBuilder
 
-    private var socketEventObserver: JVBroadcastObserver<NetworkingSubSocketEvent>?
+    private var socketEventObserver: JVBroadcastObserver<NetworkingSubSocketEmission>?
     private var restEventObserver: JVBroadcastObserver<NetworkingSubRestEvent>?
     private var apnsEventObserver: JVBroadcastObserver<NetworkingSubApnsEvent>?
     @AtomicMut private var requestMetas: [UUID: RequestMeta]
@@ -79,7 +79,7 @@ final class Networking: INetworking {
         requestMetas = Dictionary()
         
         socketEventObserver = subSocket?.eventObservable.addObserver { [unowned self] event in
-            self.handleSocketEvent(event: event)
+            self.handleSocketEvent(event: event.event, connectionTurn: event.connectionTurn)
         }
         
         restEventObserver = subRest?.eventObservable.addObserver { [unowned self] event in
@@ -118,12 +118,13 @@ final class Networking: INetworking {
             module: module)
     }
     
-    func connect(url: URL) {
+    func connect(url: URL, connectionTurn: UUID?) {
         subSocket?.connect(
             to: url,
             withHeaders: [
                 "User-Agent": uuidProvider.userAgentBrief
-            ])
+            ],
+            connectionTurn: connectionTurn)
     }
     
     func disconnect() {
@@ -194,6 +195,13 @@ final class Networking: INetworking {
                 supportsCaching: (caching != .disabled))
             
         case .rest(let kindID, let target, let options, let contextID):
+            let object = contextStorage.removeValue(forKey: contextID)
+            recentBacksignal = object?.backsignal ?? defaultBacksignal
+            
+            if let kindID = kindID {
+                $requestMetas.mutate { $0[requestID] = RequestMeta(kindID: kindID, context: object) }
+            }
+
             let resolvedURL: URL
             switch target {
             case .url(let link):
@@ -203,6 +211,7 @@ final class Networking: INetworking {
                 else {
                     let chain = journal {"Failed constructing the absolute url"}
                     chain.nextLine { "Link: " + String(describing: link) }
+                    handleRestEvent(event: .failure(requestID, nil, .invalidURL))
                     return self
                 }
             case .build(let endpoint, .chatServer, let path):
@@ -214,6 +223,7 @@ final class Networking: INetworking {
                     chain.nextLine { [value = baseURL] in "Base URL: " + String(describing: value) }
                     chain.nextLine { [value = endpoint] in "Endpoint: " + String(describing: value) }
                     chain.nextLine { "Path: " + String(describing: path) }
+                    handleRestEvent(event: .failure(requestID, nil, .invalidURL))
                     return self
                 }
             case .build(let endpoint, let scope, let path) where scope.kind == .specific:
@@ -224,23 +234,20 @@ final class Networking: INetworking {
                     let chain = journal {"Failed constructing the scoped url for \(scope)"}
                     chain.journal { [value = baseURL] in "baseURL: " + String(describing: value) }
                     chain.journal { "path: " + String(describing: path) }
+                    handleRestEvent(event: .failure(requestID, nil, .invalidURL))
                     return self
                 }
             case .build:
-                resolvedURL = baseURL
-                assertionFailure()
+                handleRestEvent(event: .failure(requestID, nil, .invalidURL))
+                return self
             }
             
-            if let kindID = kindID {
-                let object = contextStorage.removeValue(forKey: contextID)
-                recentBacksignal = object?.backsignal ?? defaultBacksignal
-                $requestMetas.mutate { $0[requestID] = RequestMeta(kindID: kindID, context: object) }
-            }
-            else {
-                recentBacksignal = defaultBacksignal
+            guard let subRest = subRest else {
+                handleRestEvent(event: .failure(requestID, resolvedURL, .unavailable))
+                return self
             }
 
-            subRest?.request(
+            subRest.request(
                 requestID: requestID,
                 url: resolvedURL,
                 options: options)
@@ -285,20 +292,29 @@ final class Networking: INetworking {
         subRest?.cancelBackgroundRequests()
     }
     
-    private func handleSocketEvent(event: NetworkingSubSocketEvent) {
+    private func handleSocketEvent(event: NetworkingSubSocketEvent, connectionTurn: UUID?) {
+        let socketContext = connectionTurn.map {
+            ProtoEventContext(object: nil, backsignal: defaultBacksignal, connectionTurn: $0)
+        }
         switch event {
         case .open:
-            proceed(subject: .socket(event), context: nil)
+            proceed(subject: .socket(event), context: socketContext)
         case .payload(.raw), .payload(.legacy), .payload(.atom), .payload(.unknown):
-            proceed(subject: .socket(event), context: nil)
+            proceed(subject: .socket(event), context: socketContext)
         case let .payload(.rpc(method, json)):
-            proceed(subject: .socket(.payload(.rpc(method, json))), context: nil)
+            proceed(subject: .socket(.payload(.rpc(method, json))), context: socketContext)
         case let .payload(.rpcAck(requestID, status, json)):
             guard let meta: RequestMeta = $requestMetas.mutate({ $0.removeValue(forKey: requestID) }) else { return }
-            let context = meta.context as? ProtoEventContext
+            let requestContext = meta.context as? ProtoEventContext
+            let context = connectionTurn.map {
+                ProtoEventContext(
+                    object: requestContext?.object,
+                    backsignal: requestContext?.backsignal ?? defaultBacksignal,
+                    connectionTurn: $0)
+            } ?? requestContext
             proceed(subject: .socket(.payload(.rpcAck(meta.kindID, status, json))), context: context)
         case .close:
-            proceed(subject: .socket(event), context: nil)
+            proceed(subject: .socket(event), context: socketContext)
         }
     }
     
@@ -308,6 +324,9 @@ final class Networking: INetworking {
             guard let meta = $requestMetas.mutate({ $0.removeValue(forKey: requestID) }) else { return }
             let context = meta.context as? ProtoEventContext
             proceed(subject: .rest(.response(meta.kindID, url, response)), context: context)
+        case .failure(let requestID, let url, let failure):
+            guard let meta = $requestMetas.mutate({ $0.removeValue(forKey: requestID) }) else { return }
+            proceed(subject: .rest(.failure(meta.kindID, url, failure)), context: meta.context as? ProtoEventContext)
         }
     }
     

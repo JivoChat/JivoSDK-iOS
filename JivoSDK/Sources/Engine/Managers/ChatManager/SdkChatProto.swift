@@ -10,7 +10,11 @@ import Foundation
 import JMCodingKit
 import SwiftMime
 
-protocol ISdkChatProto {
+struct SdkChatRecentActivityContext {
+    let userContextTurn: UUID
+}
+
+protocol ISdkChatProto: IProto {
     func requestRecentActivity(endpoint: String?, siteId: Int, channelId: String, clientId: String) -> INetworking
     func requestMessageHistory(before anchorMessageId: Int?)
     func sendMessage(_ message: MessageEntity, mime: String)
@@ -72,6 +76,7 @@ struct SdkChatProtoAtomMessageMedia {
     let mime: String
     let type: JVMessageMediaType
     let link: String
+    let isExternal: Bool // флаг про не-принадлежность к нашему <media> сервису
 }
 
 enum SdkChatProtoMessageMediaMimeType {
@@ -310,7 +315,7 @@ final class SdkChatProto: BaseProto, ISdkChatProto {
             return decodeMessageAck(model)
         case let NetworkingSubject.socket(.payload(.atom("atom/chat.rate", model))):
             return decodeChatRate(model)
-        case NetworkingSubject.socket(.payload(.atom(let type, let model))) where doesMessageContainMediaLink(model["data"].stringValue):
+        case NetworkingSubject.socket(.payload(.atom(let type, let model))) where doesMessageContainMediaLink(model):
             return decodeMessageAsMediaLink(model, type: type)
         case NetworkingSubject.socket(.payload(.atom(let type, let model))) where doesMessageContainMediaMarkdown(model["data"].stringValue, json: model):
             return decodeMessageAsMediaMarkdown(model, type: type)
@@ -335,13 +340,26 @@ final class SdkChatProto: BaseProto, ISdkChatProto {
         return .recentActivity(meta)
     }
     
-    private func doesMessageContainMediaLink(_ link: String) -> Bool {
-        guard let host = URL(string: link)?.host
+    private func doesMessageContainMediaLink(_ json: JsonElement) -> Bool {
+        guard let sender = json["from"].string,
+              let link = json["data"].string,
+              let url = URL.connectable(to: link)
         else {
             return false
         }
         
-        return (host.hasPrefix("media") || host.hasPrefix("files"))
+        if NSRegularExpression.jv_validateMediaLink(link) {
+            return true
+        }
+        
+        // SP: От ботов (отрицательный id)
+        // готовы тоже принимать медиа, если ссылки по расширению напоминают картинки
+        if sender.jv_toInt() < 0 {
+            let mime = url.jv_possibleMime().jv_orEmpty
+            return mime.hasPrefix("image")
+        }
+        
+        return false
     }
     
     private func doesMessageContainMediaMarkdown(_ markdown: String, json: JsonElement) -> Bool {
@@ -452,12 +470,16 @@ final class SdkChatProto: BaseProto, ISdkChatProto {
             return nil
         }
         
-        let mimeType = SdkChatProtoMessageMediaMimeType(string: type)
-        let mediaType = mimeType.flatMap(JVMessageMediaType.init(mimeType:))
-        let mediaName = json["data"].string
-            .flatMap(URL.init(string:))?
-            .lastPathComponent
-            ?? "unnamed_media_file"
+        let link = json["data"].stringValue
+        let url = URL(string: link)
+        let mimeType = decodeMessageAsMediaLink_detectMime(type: type, link: link)
+        
+        // Когда картинка приходит через бота в обход {media},
+        // она приходит с обозначеним {text/plain}, не {image/...} 
+        let isExternal = type.hasPrefix("text/")
+        
+        let mediaType = JVMessageMediaType(mimeType: mimeType)
+        let mediaName = (url as? NSURL)?.lastPathComponent ?? "unnamed_media_file"
         
         return ProtoEventBundle(
             type: .chat(.message),
@@ -474,11 +496,27 @@ final class SdkChatProto: BaseProto, ISdkChatProto {
                         name: mediaName,
                         mime: type,
                         type: mediaType ?? .unknown,
-                        link: json["data"].stringValue
+                        link: link,
+                        isExternal: isExternal
                     )
                 )
             )
         )
+    }
+    
+    private func decodeMessageAsMediaLink_detectMime(type: String, link: String) -> SdkChatProtoMessageMediaMimeType {
+        let url = URL(string: link)
+        let mimeType: SdkChatProtoMessageMediaMimeType
+        
+        let predefinedMimeType = SdkChatProtoMessageMediaMimeType(string: type)
+        let fallbackMimeType = SdkChatProtoMessageMediaMimeType.application(ext: "binary") 
+        if case .text = predefinedMimeType {
+            let linkMimeType = (url?.jv_possibleMime()).jv_orEmpty
+            return SdkChatProtoMessageMediaMimeType(string: linkMimeType) ?? fallbackMimeType 
+        }
+        else {
+            return predefinedMimeType ?? fallbackMimeType
+        }
     }
     
     private func decodeMessageAsMediaMarkdown(_ json: JsonElement, type: String) -> ProtoEventBundle? {
@@ -520,7 +558,8 @@ final class SdkChatProto: BaseProto, ISdkChatProto {
                             name: mediaName,
                             mime: type,
                             type: mediaType ?? .unknown,
-                            link: link
+                            link: link,
+                            isExternal: false
                         )
                     )
                 )

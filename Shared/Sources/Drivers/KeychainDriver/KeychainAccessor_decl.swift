@@ -16,4 +16,5 @@ protocol IKeychainAccessor: AnyObject {
     var data: Data? { get set }
     func scope(_ name: String?) -> IKeychainAccessor
     func erase()
+    func backup() -> IKeychainAccessorBackup
 }

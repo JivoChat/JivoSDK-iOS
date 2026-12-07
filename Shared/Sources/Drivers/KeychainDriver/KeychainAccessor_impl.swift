@@ -81,6 +81,10 @@ class KeychainAccessor: IKeychainAccessor {
         storage.delete(path)
     }
     
+    func backup() -> IKeychainAccessorBackup {
+        return KeychainAccessorBackup(accessor: self)
+    }
+    
     private var path: String {
         let parts: [String?] = [namespace, scope, key]
         return parts.compactMap({$0}).joined(separator: ":")

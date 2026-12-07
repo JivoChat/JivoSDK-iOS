@@ -30,11 +30,13 @@ final class NetworkingSubRest: INetworkingSubRest {
                     return
                 }
                 
-                let event = NetworkingSubRestEvent.response(
-                    requestID,
-                    result.url,
-                    .init(status: result.status, body: result.body)
-                )
+                let event: NetworkingSubRestEvent
+                switch result {
+                case .success(let response):
+                    event = .response(requestID, response.url, .init(status: response.status, body: response.body))
+                case .failure(let failure):
+                    event = .failure(requestID, url, failure)
+                }
                 
                 self.eventObservable.broadcast(event)
             }

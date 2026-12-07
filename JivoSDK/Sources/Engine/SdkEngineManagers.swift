@@ -66,6 +66,8 @@ struct SdkEngineManagersFactory {
         managers.clientManager.run()
         managers.chatManager.run()
         
+        managers.sessionManager.restoreSessionConfiguration()
+        
         return managers
     }
     

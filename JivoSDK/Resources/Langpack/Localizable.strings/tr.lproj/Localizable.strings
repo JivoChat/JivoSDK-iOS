@@ -1,0 +1,381 @@
+"Agent.DisplayName.Deleted" = "Silinmiş temsilci";
+
+/* Имя оператора по умолчанию, если не подгрузилась информация */
+"agent_name_default" = "Temsilci";
+
+/* Надпись к сообщениям клиента */
+"agent_name_you" = "Ben";
+
+"Camera.Access.Description" = "Bu uygulamanın kameranızı kullanması için izne ihtiyacı var";
+
+/* Normally user iOS device doesn't return "Restricted" camera access status. But for test purposes we've added an alert with this string message anyway. */
+"Camera.Access.Restricted" = "Kamera erişimi reddedildi";
+
+"Camera.Access.Suggestion" = "Fotoğraf çekip paylaşabilmeniz için bu izne ihtiyacımız var";
+
+/* Alert with this message displays when you try to take a photo from camera on iOS simulator or when real device experiencing some technical issues. */
+"Camera.Access.Unavailable" = "Kamera kullanılamıyor";
+
+"chat_input.status.contact_info" = "Yukarıdaki iletişim formunu doldurunuz";
+
+"chat.state_unavailable.discription" = "Canlı sohbet şu anda geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyiniz.";
+
+"chat.state_unavailable.title" = "Sohbet geçici olarak kullanılamıyor";
+
+/* Подзаголовок окна чата по умолчанию */
+"chat_subtitle_placeholder" = "Bize 7/24 danışabilirsiniz!";
+
+"chat.system.contact_form.introduce_in_chat" = "Sizi daha yakından tanıyabilir miyiz?";
+
+"chat.system.contact_form.must_fill" = "Mesaj gönderebilmek için lütfen iletişim bilgilerinizi giriniz";
+
+"chat.system.contact_form.status_sent" = "Mesajlarınız temsilcilerimize iletilecek. En kısa sürede size döneceğiz.";
+
+/* Системное сообщение в ленте чата, говорящее о том, что произошел разрыв соединения  с сервером. */
+"chat_system_disconnected" = "Ağ hata kodu: %lld , hata mesajı: %@";
+
+/* Системное сообщение в ленте чата, говорящее о том, что в данный момент несколько агентов набирают сообщение. */
+"chat_system_few_agents_typing" = "%@, %@ ve %lld kişi daha yazıyor...";
+
+"Chat.System.Media.Preparing" = "Dosya hazırlanıyor...";
+
+"Chat.System.Media.Uploading" = "Dosya gönderiliyor...";
+
+"Chat.System.NewMessages" = "Yeni mesajlar";
+
+/* Системное сообщение в ленте чата, говорящее о том, что в данный момент один агент набирает сообщение. */
+"chat_system_one_agent_typing" = "%@ yazıyor...";
+
+/* Системное сообщение в ленте чата, говорящее о том, что в данный момент два агента набирают сообщение. */
+"chat_system_two_agents_typing" = "%@ ve %@ yazıyor...";
+
+/* Заголовок окна чата по умолчанию */
+"chat_title_placeholder" = "Bir sorun bildirin";
+
+"Client.Title" = "Ziyaretçi #%lld";
+
+/* Общая строка "Отмена" */
+"common_cancel" = "İptal";
+
+"common_close" = "Kapat";
+
+"common_done" = "Tamam";
+
+"Common.Open" = "Açık";
+
+"common.send" = "Gönder";
+
+"Common.Settings" = "Ayarlar";
+
+"common_understand" = "Anladım!";
+
+/* Универсальное сообщение о неизвестной ошибке. */
+"common_unknown_error" = "Bilinmeyen hata";
+
+/* Состояние подключения к сервису */
+"connection_state_connecting" = "Bağlanılıyor...";
+
+/* Состояние отсутствия подключения */
+"connection_state_disconnected" = "Bağlantı başarısız, %lld saniye içinde yeniden dene";
+
+/* Кнопка для повторного подключения к сервису, не дожидаясь таймаута */
+"connection_state_retry" = "Şimdi tekrar dene";
+
+"contact_form.email.placeholder" = "E-posta adresiniz";
+
+"contact_form.name.placeholder" = "Adınız";
+
+"contact_form.phone.placeholder" = "Telefon numaranız";
+
+"contact_form.status.sent" = "Teşekkürler!";
+
+/* Статус загрузки - ошибка */
+"download_status_error" = "Hata";
+
+/* Статус загрузки - загрузка */
+"download_status_loading" = "Yükleniyor...";
+
+/* Ошибка загрузки файла, если ссылка устарела. */
+"file_download_expired" = "Bağlantı süresi doldu";
+
+/* Message letting user know that file is unavailable for download. */
+"file_download_unavailable" = "Dosya mevcut değil";
+
+/* Проверка ссылки на файл */
+"file_link_checking" = "Denetleniyor ...";
+
+/* Default file name */
+"file_name_unknown" = "Adsız dosya";
+
+"file_transfer_disabled" = "Dosya aktarımı devre dışı bırakıldı";
+
+/* Формат для размера файла в байтах */
+"format_file_size_b" = "%lld B";
+
+/* Формат для размера файла в килобайтах */
+"format_file_size_kb" = "%lld KB";
+
+/* Формат для размера файла в мегабайтах */
+"format_file_size_mb" = "%.2f MB";
+
+/* Подсказка в окне ввода сообщения */
+"input_message_placeholder" = "Mesajınızı girin...";
+
+"jivo_business_messenger" = "Canlı Destek Sağlayıcısı";
+
+"JV_ChatInput_MenuAttach_Camera" = "Kamera";
+
+/* Надпись на кнопке контекстного меню выбора типа вложения. Нажатие на кнопку открывает системный пикер документов. */
+"JV_ChatInput_MenuAttach_Document" = "Döküman";
+
+/* Надпись на кнопке контекстного меню выбора типа вложения. Нажатие на кнопку вызывает пикер фотогалереи. */
+"JV_ChatInput_MenuAttach_Gallery" = "Görsel";
+
+/* Подсказка в окне ввода сообщения */
+"JV_ChatInput_Message_Placeholder" = "Mesajınızı girin...";
+
+"JV_ChatInput_Status_FillContactForm" = "Yukarıdaki iletişim formunu doldurunuz";
+
+/* Подзаголовок окна чата по умолчанию */
+"JV_ChatNavigation_HeaderSubtitle_Default" = "Bize 7/24 danışabilirsiniz!";
+
+/* Заголовок окна чата по умолчанию */
+"JV_ChatNavigation_HeaderTitle_Default" = "Bir sorun bildirin";
+
+"JV_ChatScreen_PlaceholderUnavailable_Body" = "Canlı sohbet şu anda geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyiniz.";
+
+"JV_ChatScreen_PlaceholderUnavailable_Headline" = "Sohbet geçici olarak kullanılamıyor";
+
+/* Пункт "Копировать" контекстного меню, вызываемого долгим тапом по бабблу сообщения. */
+"JV_ChatTimeline_MessageAction_Copy" = "Kopyala";
+
+"JV_ChatTimeline_MessageAction_Delete" = "Silmek";
+
+/* Пункт "Повторить отправку" контекстного меню, вызываемого долгим тапом по бабблу сообщения. */
+"JV_ChatTimeline_MessageAction_Resend" = "Tekrar gönder";
+
+"JV_ChatTimeline_MessageStatus_Deleted" = "Mesaj silindi";
+
+"JV_ChatTimeline_MessageStatus_Edited" = "(düzenlendi)";
+
+"JV_ChatTimeline_SystemIndicator_NewMessages" = "Yeni mesajlar";
+
+"JV_ChatTimeline_SystemMessage_ContactInfoSent" = "Mesajlarınız temsilcilerimize iletilecek. En kısa sürede size döneceğiz.";
+
+"JV_ChatTimeline_SystemMessage_MediaUploading" = "Dosya gönderiliyor...";
+
+"JV_ChatTimeline_SystemMessage_OfflineDefault" = "Görünüşe göre temsilcilerimiz şu anda müsait değiller. Dilerseniz mesajınızı buraya bırakabilirsiniz. Sizinle en kısa sürede iletişime geçeceğiz.";
+
+"JV_ChatTimeline_SystemMessage_SecondLine" = "Sohbet ikincil hatta aktarıldı";
+
+/* Общая строка "Отмена" */
+"JV_Common_Captions_Cancel" = "İptal";
+
+"JV_Common_Captions_Close" = "Kapat";
+
+"JV_Common_Captions_Open" = "Açık";
+
+"JV_Common_Captions_Send" = "Gönder";
+
+"JV_Common_Captions_Settings" = "Ayarlar";
+
+"JV_Common_Captions_Understand" = "Anladım!";
+
+/* Универсальное сообщение о неизвестной ошибке. */
+"JV_Common_Captions_UnknownError" = "Bilinmeyen hata";
+
+"JV_ContactForm_EmailField_Placeholder" = "E-posta adresiniz";
+
+"JV_ContactForm_Legend_FillDesired" = "Sizi daha yakından tanıyabilir miyiz?";
+
+"JV_ContactForm_Legend_FillRequired" = "Mesaj gönderebilmek için lütfen iletişim bilgilerinizi giriniz";
+
+"JV_ContactForm_NameField_Placeholder" = "Adınız";
+
+"JV_ContactForm_PhoneField_Placeholder" = "Telefon numaranız";
+
+"JV_ContactForm_SubmitStatus_Done" = "Teşekkürler!";
+
+/* Имя оператора по умолчанию, если не подгрузилась информация */
+"JV_DisplayName_Agent_Default" = "Temsilci";
+
+"JV_DisplayName_Bot_Default" = "bot";
+
+"JV_DisplayName_Client_DefaultFormat" = "Ziyaretçi #%lld";
+
+"JV_DisplayName_Sender_You" = "Ben";
+
+/* Ошибка загрузки файла, если ссылка устарела. */
+"JV_FileAttachment_LinkStatus_Expired" = "Bağlantı süresi doldu";
+
+/* Message letting user know that file is unavailable for download. */
+"JV_FileAttachment_LinkStatus_Unavailable" = "Dosya mevcut değil";
+
+/* Unsupported file type */
+"JV_FileAttachment_Status_Unsupported" = "Bu dosya türü desteklenmiyor";
+
+/* Ошибка, возникающая при неудачной подготовке файла к загрузке. */
+"JV_FileTransfer_Status_FailedPreparing" = "Dosya hazırlanamadı";
+
+"JV_FileTransfer_Status_FailedUploading" = "Dosya yüklenemedi";
+
+/* Превышение лимита выгружаемого файла */
+"JV_FileTransfer_Status_TooLarge" = "Dosya boyutu limiti %lldMB";
+
+"JV_Notification_MainChannel_InfoBrief" = "Jivo SDK'dan mesaj";
+
+"JV_Notification_MainChannel_InfoName" = "Jivo";
+
+/* Format for text message where $1 is agent name, $2 - text message */
+"JV_Notification_MainChannel_MessageBody" = "%@: %@";
+
+"JV_Notification_MainChannel_MessageHeadline" = "Yardım";
+
+"JV_RateForm_CommentField_Legend" = "Yorumunuz";
+
+"JV_RateForm_HeaderSubtitle_BeforeSubmission" = "Operatörün yanıtlarından ne kadar memnunsunuz?";
+
+"JV_RateForm_HeaderSubtitle_NegativeSubmission" = "Sizler için en iyi hizmeti sunmaya çalışıyoruz. Anlaşılan, üzerinde çalışmamız gereken şeyler var.";
+
+"JV_RateForm_HeaderSubtitle_PositiveSubmission" = "Beğendiğinize sevindik";
+
+"JV_RateForm_HeaderTitle_AfterSubmission" = "Geribildiriminiz için teşekkürler";
+
+"JV_RateForm_HeaderTitle_BeforeSubmission" = "Bir yorum bırakın";
+
+"JV_RateForm_SubmitButton_Caption" = "Gönder";
+
+"JV_SpecialMenu_Popup_ExportJournal" = "Teknik dergi";
+
+/* Normally user iOS device doesn't return "Restricted" camera access status. But for test purposes we've added an alert with this string message anyway. */
+"JV_SystemAccess_Camera_NoPermission" = "Kamera erişimi reddedildi";
+
+/* Alert with this message displays when you try to take a photo from camera on iOS simulator or when real device experiencing some technical issues. */
+"JV_SystemAccess_Camera_NoSource" = "Kamera kullanılamıyor";
+
+"JV_SystemAccess_Camera_RequestReason" = "Fotoğraf çekip paylaşabilmeniz için bu izne ihtiyacımız var";
+
+/* Normally an alert with this message shouldn't be displayed but for test purposes it was added to SDK anyway. If there is an error then the alert should be displayed on photo library access try when starting to pick images. */
+"JV_SystemAccess_Gallery_NoContent" = "Kullanılabilir resim yok";
+
+"JV_SystemAccess_Gallery_NoPermission" = "Lütfen erişime izin verin";
+
+/* Normally an alert with this message shouldn't be displayed but for test purposes it was added to SDK anyway */
+"JV_SystemAccess_Gallery_NoSource" = "Fotoğraf kitaplığı kullanılamıyor";
+
+"JV_SystemAccess_Gallery_RequestReason" = "Kütüphanenizden fotoğraf veya video gönderebilmeniz içinJivoChat'in izne ihtiyacı var.
+
+Lütfen [Ayarlar > App > Fotoğraflar] yoluyla izin verin.";
+
+"Media.Access.Missing" = "Lütfen erişime izin verin";
+
+"Media.Access.Suggestion" = "Kütüphanenizden fotoğraf veya video gönderebilmeniz içinJivoChat'in izne ihtiyacı var.
+
+Lütfen [Ayarlar > App > Fotoğraflar] yoluyla izin verin.";
+
+"Media.Picker.Camera" = "Kamera";
+
+/* Надпись на кнопке контекстного меню выбора типа вложения. Нажатие на кнопку открывает системный пикер документов. */
+"media_upload_attachment_type_selecting_document" = "Döküman";
+
+/* Надпись на кнопке контекстного меню выбора типа вложения. Нажатие на кнопку вызывает пикер фотогалереи. */
+"media_upload_attachment_type_selecting_photo" = "Görsel";
+
+"media_uploading_common_error" = "Dosya yüklenemedi";
+
+/* Ошибка, возникающая при неудачной подготовке файла к загрузке. */
+"media_uploading_extraction_error" = "Dosya hazırlanamadı";
+
+/* Превышение лимита выгружаемого файла */
+"media_uploading_too_large" = "Dosya boyutu limiti %lldMB";
+
+/* Заголовок с вопросом о том, какой тип вложения пользователь хочет прикрепить к сообщению. */
+"media_upload_select_an_attachment_type_title" = "Ne eklemek istersiniz?";
+
+/* Системное сообщение в ленте чата, говорящее о том, что в данный момент ведётся загрузка файла на сервер. */
+"media_upload_sending_the_file" = "Dosya gönderiliyor";
+
+/* Пункт меню "Копировать ссылку" */
+"menu_action_copy" = "Linki kopyala";
+
+/* Пункт меню "Cкачать" */
+"menu_action_download" = "İndir";
+
+"Menu.Action.File" = "Dosya";
+
+"Message.Deleted" = "Mesaj silindi";
+
+/* Кнопка скачать для прикрепленного документа/файла */
+"message_download" = "İndir";
+
+"Message.Edited" = "(düzenlendi)";
+
+"Message.Preview.Line" = "Sohbet ikincil hatta aktarıldı";
+
+"Message.Sender.You" = "Ben";
+
+"messages.label.bot" = "bot";
+
+/* Системное сообщение о присоединении оператора к чату */
+"message_system_operator_accepted" = "Temsilci sohbete katıldı";
+
+/* Unsupported file type */
+"message_unsupported_media" = "Bu dosya türü desteklenmiyor";
+
+"notification_channel_message_description" = "Jivo SDK'dan mesaj";
+
+"notification_channel_message_name" = "Jivo";
+
+/* Format for text message where $1 is agent name, $2 - text message */
+"notification_message_text_format" = "%@: %@";
+
+"notification_message_title" = "Yardım";
+
+"offline_message_placeholder" = "Görünüşe göre temsilcilerimiz şu anda müsait değiller. Dilerseniz mesajınızı buraya bırakabilirsiniz. Sizinle en kısa sürede iletişime geçeceğiz.";
+
+/* Пункт "Копировать" контекстного меню, вызываемого долгим тапом по бабблу сообщения. */
+"options_copy" = "Kopyala";
+
+"options_delete" = "Silmek";
+
+/* Пункт "Повторить отправку" контекстного меню, вызываемого долгим тапом по бабблу сообщения. */
+"options_resend" = "Tekrar gönder";
+
+/* Normally an alert with this message shouldn't be displayed but for test purposes it was added to SDK anyway. If there is an error then the alert should be displayed on photo library access try when starting to pick images. */
+"PhotoLibrary.Access.NoAvailableImages" = "Kullanılabilir resim yok";
+
+/* Normally an alert with this message shouldn't be displayed but for test purposes it was added to SDK anyway */
+"PhotoLibrary.Access.Unavailable" = "Fotoğraf kitaplığı kullanılamıyor";
+
+"rate_form.comment_title" = "Yorumunuz";
+
+"rate_form.description" = "Operatörün yanıtlarından ne kadar memnunsunuz?";
+
+"rate_form.finish_description_bad" = "Sizler için en iyi hizmeti sunmaya çalışıyoruz. Anlaşılan, üzerinde çalışmamız gereken şeyler var.";
+
+"rate_form.finish_description_good" = "Beğendiğinize sevindik";
+
+"rate_form.finish_title" = "Geribildiriminiz için teşekkürler";
+
+"rate_form.send" = "Gönder";
+
+"rate_form.title" = "Bir yorum bırakın";
+
+"status_missing_connection" = "Bağlantı yok";
+
+"suggest_check_internet_access" = "Lütfen internet bağlantınızı kontrol edin";
+
+"toast_copied_to_clipboard" = "Kopyalandı";
+
+/* Unsupported message type bubble discription */
+"unsupported_message_description" = "Uygulama sürümü güncel değil. Mesaj Detayları: %@";
+
+/* postfix */
+"unsupported_message_postfix" = "daha fazla göster \U0020";
+
+/* Title for unsupported message bubble */
+"unsupported_message_title" = "Desteklenmeyen mesaj türü";
+
+/* Приветственное сообщение для пустого чата */
+"welcome_message_placeholder" = "Destek ekibimize yazın ve karşılaştığınız hataları bize iletin";
+

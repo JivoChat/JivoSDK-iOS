@@ -22,8 +22,8 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
     private let urlBuilder: NetworkingUrlBuilder
     
     private let jsonCoder = JsonCoder()
-    private var resolvedSigns: [CachedParams: (url: URL, tillTime: Date)]
-    private var enqueuedSignedURLCallbacks: [CachedParams: [(URL?) -> Void]]
+    @AtomicMut private var resolvedSigns: [RemoteStorageResourceQuery: (url: URL, tillTime: Date)]
+    private var enqueuedSignedURLCallbacks: [RemoteStorageResourceQuery: [(URL?) -> Void]]
     private var fileMetaRequestStates: [URL: RemoteStorageFileMetaRequestState]
     
     init(networking: INetworking, cacheDriver: ICacheDriver, cachingDirectory: String, tokenProvider: @escaping () -> String?, urlBuilder: @escaping NetworkingUrlBuilder) {
@@ -40,18 +40,16 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
     
     override func retrieveURL(endpoint: String?, originURL: URL, quality: RemoteStorageQuality, on completionQueue: DispatchQueue, completion: @escaping (URL?) -> Void) {
         resourceQueue.addOperation { [unowned self] in
-            let params = CachedParams(url: originURL, quality: quality)
-            requestForSignedURL(endpoint: endpoint, params: params, on: completionQueue) { signedURL in
+            let query = RemoteStorageResourceQuery(url: originURL, quality: quality)
+            requestForSignedURL(endpoint: endpoint, query: query, on: completionQueue) { signedURL in
                 completion(signedURL)
             }
         }
     }
     
     override func retrieveCachedURL(originURL: URL, quality: RemoteStorageQuality) -> URL? {
-        let params = CachedParams(url: originURL, quality: quality)
-        resourceMutex.lock()
-        let url = resolvedSigns[params]?.url
-        resourceMutex.unlock()
+        let query = RemoteStorageResourceQuery(url: originURL, quality: quality)
+        let url = resolvedSigns[query]?.url
         return url
     }
     
@@ -93,22 +91,20 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
         return .preview
     }
     
-    private func requestForSignedURL(endpoint: String?, params: CachedParams, on completionQueue: DispatchQueue, completion: @escaping (URL?) -> Void) {
-        resourceMutex.lock()
-        let cachedItem = resolvedSigns[params]
-        resourceMutex.unlock()
+    private func requestForSignedURL(endpoint: String?, query: RemoteStorageResourceQuery, on completionQueue: DispatchQueue, completion: @escaping (URL?) -> Void) {
+        let cachedItem = resolvedSigns[query]
         
         if let item = cachedItem, Date() < item.tillTime {
             return completionQueue.async {
                 completion(item.url)
             }
         }
-        else if let callbacks = enqueuedSignedURLCallbacks[params] {
-            enqueuedSignedURLCallbacks[params] = callbacks + [completion]
+        else if let callbacks = enqueuedSignedURLCallbacks[query] {
+            enqueuedSignedURLCallbacks[query] = callbacks + [completion]
             return
         }
         else {
-            enqueuedSignedURLCallbacks[params] = [completion] // completion-блок в этом методе не вызывается напрямую, а лишь сохраняется в enqueuedSignedURLCallbacks, чтобы потом быть вызванным через _fireSignedURL
+            enqueuedSignedURLCallbacks[query] = [completion] // completion-блок в этом методе не вызывается напрямую, а лишь сохраняется в enqueuedSignedURLCallbacks, чтобы потом быть вызванным через _fireSignedURL
         }
         
         guard
@@ -116,19 +112,19 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
             let url = urlBuilder(networking.baseURL(module: "api"), sub, .replace("auth"), "/api/1.0/auth/media/app/sign/get"),
             var signComponents = URLComponents(string: url.absoluteString)
         else {
-            informAboutSignedURL(params: params, signedURL: params.url, on: completionQueue)
+            informAboutSignedURL(query: query, signedURL: query.url, on: completionQueue)
             return
         }
         
         signComponents.queryItems = [
-            URLQueryItem(name: "file", value: params.url.absoluteString)
+            URLQueryItem(name: "file", value: query.url.absoluteString)
         ]
         
         guard
             let signURL = signComponents.url,
             let token = tokenProvider() // Кажется, что проверка существования токена должна осуществляться вовне сервиса
         else {
-            informAboutSignedURL(params: params, signedURL: params.url, on: completionQueue)
+            informAboutSignedURL(query: query, signedURL: query.url, on: completionQueue)
             return
         }
         
@@ -139,31 +135,31 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
             .dataTask(with: signRequest) { [unowned self] data, response, error in // Не понял, почему мы используем unowned self вместо weak self
                 guard let data = data else {
                     return resourceQueue.addOperation { [unowned self] in
-                        informAboutSignedURL(params: params, signedURL: nil, on: completionQueue)
+                        informAboutSignedURL(query: query, signedURL: nil, on: completionQueue)
                     }
                 }
                 
                 guard let json = jsonCoder.decode(binary: data, encoding: .utf8) else {
                     return resourceQueue.addOperation { [unowned self] in
-                        informAboutSignedURL(params: params, signedURL: nil, on: completionQueue)
+                        informAboutSignedURL(query: query, signedURL: nil, on: completionQueue)
                     }
                 }
                 
                 guard let sign = json["sign"].string else {
                     return resourceQueue.addOperation { [unowned self] in
-                        informAboutSignedURL(params: params, signedURL: nil, on: completionQueue)
+                        informAboutSignedURL(query: query, signedURL: nil, on: completionQueue)
                     }
                 }
                 
                 guard let timestamp = json["ts"].int else {
                     return resourceQueue.addOperation { [unowned self] in
-                        informAboutSignedURL(params: params, signedURL: nil, on: completionQueue)
+                        informAboutSignedURL(query: query, signedURL: nil, on: completionQueue)
                     }
                 }
                 
-                guard var components = URLComponents(string: params.url.absoluteString) else {
+                guard var components = URLComponents(string: query.url.absoluteString) else {
                     return resourceQueue.addOperation { [unowned self] in
-                        informAboutSignedURL(params: params, signedURL: nil, on: completionQueue)
+                        informAboutSignedURL(query: query, signedURL: nil, on: completionQueue)
                     }
                 }
                 
@@ -173,7 +169,7 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
                         URLQueryItem(name: "ts", value: String(describing: timestamp)),
                     ]
                     
-                    switch params.quality {
+                    switch query.quality {
                     case .preview(let width):
                         let thumbItem = URLQueryItem(name: "thumb", value: nil)
                         let widthItem = URLQueryItem(name: "width", value: String(describing: Int(width)))
@@ -185,13 +181,11 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
                 
                 if let signedURL = components.url {
                     let tillTime = Date(timeIntervalSince1970: Double(timestamp))
-                    self.resourceMutex.lock()
-                    self.resolvedSigns[params] = (signedURL, tillTime)
-                    self.resourceMutex.unlock()
+                    self.resolvedSigns[query] = (signedURL, tillTime)
                 }
                 
                 resourceQueue.addOperation { [unowned self] in
-                    informAboutSignedURL(params: params, signedURL: components.url, on: completionQueue)
+                    informAboutSignedURL(query: query, signedURL: components.url, on: completionQueue)
                 }
             }
             .resume()
@@ -327,8 +321,8 @@ final class RemoteStorageSubMediaDown: RemoteStorageSubDown {
         return convertedHeaders
     }
     
-    private func informAboutSignedURL(params: CachedParams, signedURL: URL?, on callbackQueue: DispatchQueue) {
-        let callbacks = enqueuedSignedURLCallbacks.removeValue(forKey: params) ?? Array()
+    private func informAboutSignedURL(query: RemoteStorageResourceQuery, signedURL: URL?, on callbackQueue: DispatchQueue) {
+        let callbacks = enqueuedSignedURLCallbacks.removeValue(forKey: query) ?? Array()
         callbackQueue.async {
             for callback in callbacks {
                 callback(signedURL)
@@ -352,13 +346,4 @@ fileprivate let globalResourceCache = NSCache<NSString, ResourceWrapper>()
 @objc fileprivate final class ResourceWrapper: NSObject {
     var resource = RemoteStorageFileResource.waiting
     init(resource: RemoteStorageFileResource) { self.resource = resource }
-}
-
-fileprivate struct CachedParams: Hashable {
-    let url: URL
-    let quality: RemoteStorageQuality
-    
-    var storableKey: String {
-        return "\(url):\(quality)"
-    }
 }

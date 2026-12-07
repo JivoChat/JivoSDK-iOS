@@ -18,7 +18,7 @@ final class NetworkingSubSocket: INetworkingSubSocket {
     private let decodingThread: JVDispatchThread
     private let jsonCoder = JsonCoder()
     private var isListening = true
-    private var rawToParse = [String]()
+    private var rawToParse = [(raw: String, connectionTurn: UUID?)]()
     private var identifierToRID = [Int: UUID]()
     
     init(
@@ -36,34 +36,39 @@ final class NetworkingSubSocket: INetworkingSubSocket {
         
         decodingThread = JVDispatchThread(caption: "\(namespace).networking.parser.queue")
         
-        driver.openHandler = { [unowned self] chain in
+        driver.openHandler = { [unowned self] chain, connectionTurn in
             chain?.journal(layer: .api) {"WebSocket: event opened"}
             
             let event = NetworkingSubSocketEvent.open(identifier: identifier)
-            notity(event: event)
+            decodingThread.async { [unowned self] in
+                notity(event: event, connectionTurn: connectionTurn)
+            }
         }
         
-        driver.messageHandler = { [unowned self] chain, data in
+        driver.messageHandler = { [unowned self] chain, connectionTurn, data in
             guard let raw = data as? String else { return }
             guard raw.count > 1 else { return }
 
             if self.isListening {
-                self.handleRaw(chain: chain, raw: raw)
+                self.handleRaw(chain: chain, raw: raw, connectionTurn: connectionTurn)
             }
             else {
-                self.rawToParse.append(raw)
+                self.rawToParse.append((raw, connectionTurn))
             }
         }
         
-        driver.closeHandler = { [unowned self] chain, code, reason, error in
+        driver.closeHandler = { [unowned self] chain, connectionTurn, code, reason, error in
             chain?.journal {"WebSocket: event closed code=\(code) reason=\(reason) error=\(String(describing: error))"}
             
             let event = NetworkingSubSocketEvent.close(identifier: identifier, code: code, reason: reason, error: error)
-            notity(event: event)
+            // Terminal delivery must not overtake payloads already queued for parsing.
+            decodingThread.async { [unowned self] in
+                notity(event: event, connectionTurn: connectionTurn)
+            }
         }
     }
     
-    let eventObservable = JVBroadcastTool<NetworkingSubSocketEvent>()
+    let eventObservable = JVBroadcastTool<NetworkingSubSocketEmission>()
     
     var isConnecting: Bool {
         return driver.isConnecting
@@ -73,9 +78,9 @@ final class NetworkingSubSocket: INetworkingSubSocket {
         return driver.isConnected
     }
     
-    func connect(to url: URL, withHeaders headers: [String: String]) {
+    func connect(to url: URL, withHeaders headers: [String: String], connectionTurn: UUID?) {
         resumeListening(flush: false)
-        driver.open(url: url, withHeaders: headers)
+        driver.open(url: url, withHeaders: headers, connectionTurn: connectionTurn)
     }
     
     func disconnect() {
@@ -130,7 +135,7 @@ final class NetworkingSubSocket: INetworkingSubSocket {
     
     func resumeListening(flush: Bool) {
         if flush {
-            rawToParse.forEach { handleRaw(chain: nil, raw: $0) }
+            rawToParse.forEach { handleRaw(chain: nil, raw: $0.raw, connectionTurn: $0.connectionTurn) }
         }
         
         if !isListening {
@@ -141,11 +146,13 @@ final class NetworkingSubSocket: INetworkingSubSocket {
         rawToParse.removeAll()
     }
     
-    private func handleRaw(chain: JournalChild?, raw: String) {
+    private func handleRaw(chain: JournalChild?, raw: String, connectionTurn: UUID?) {
         switch behavior {
         case .raw:
             let event = NetworkingSubSocketEvent.payload(.raw(raw))
-            notity(event: event)
+            decodingThread.async { [unowned self] in
+                notity(event: event, connectionTurn: connectionTurn)
+            }
 
         case .json:
             decodingThread.async { [unowned self] in
@@ -158,15 +165,15 @@ final class NetworkingSubSocket: INetworkingSubSocket {
                 
                 if let name = json["name"].string {
                     let event = NetworkingSubSocketEvent.payload(.legacy(name, json))
-                    notity(event: event)
+                    notity(event: event, connectionTurn: connectionTurn)
                 }
                 else if let method = json["method"].string {
                     let event = NetworkingSubSocketEvent.payload(.rpc(method, json["params"]))
-                    notity(event: event)
+                    notity(event: event, connectionTurn: connectionTurn)
                 }
                 else if let type = json["type"].string {
                     let event = NetworkingSubSocketEvent.payload(.atom(type, json))
-                    notity(event: event)
+                    notity(event: event, connectionTurn: connectionTurn)
                 }
                 else if let rpcID = json["id"].int ?? json["id"].string?.jv_toInt() {
                     if let requestID = identifierToRID.removeValue(forKey: rpcID) {
@@ -174,20 +181,20 @@ final class NetworkingSubSocket: INetworkingSubSocket {
                         let payload = json["result"]
                         
                         let event = NetworkingSubSocketEvent.payload(.rpcAck(requestID, status, payload))
-                        notity(event: event)
+                        notity(event: event, connectionTurn: connectionTurn)
                     }
                 }
                 else {
                     let event = NetworkingSubSocketEvent.payload(.unknown(json))
-                    notity(event: event)
+                    notity(event: event, connectionTurn: connectionTurn)
                 }
             }
         }
     }
     
-    private func notity(event: NetworkingSubSocketEvent) {
+    private func notity(event: NetworkingSubSocketEvent, connectionTurn: UUID?) {
         networkingThread.async { [unowned self] in
-            eventObservable.broadcast(event)
+            eventObservable.broadcast((event, connectionTurn))
         }
     }
 }

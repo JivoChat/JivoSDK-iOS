@@ -89,7 +89,12 @@ final class JVLocalizer {
     
     public subscript(format key: String, _ arguments: CVarArg...) -> String {
         let locale = JVLocaleProvider.activeLocale
-        let format = self[key: key]
+        var format = self[key: key]
+        
+        format = format.replacingOccurrences(of: "%%@", with: "%@")
+        format = format.replacingOccurrences(of: "%%d", with: "%d")
+        format = format.replacingOccurrences(of: "%%s", with: "%s")
+        format = format.replacingOccurrences(of: "%%f", with: "%f")
         
         if format.hasPrefix("%#@"), format.hasSuffix("@"), let value = arguments.first {
             return String.localizedStringWithFormat(
@@ -103,7 +108,13 @@ final class JVLocalizer {
     
     public subscript(format keys: [String], _ arguments: CVarArg...) -> String {
         let locale = JVLocaleProvider.activeLocale
-        let (key, format) = performLooking(keys: keys)
+        let (key, originalFormat) = performLooking(keys: keys)
+        var format = originalFormat
+        
+        format = format.replacingOccurrences(of: "%%@", with: "%@")
+        format = format.replacingOccurrences(of: "%%d", with: "%d")
+        format = format.replacingOccurrences(of: "%%s", with: "%s")
+        format = format.replacingOccurrences(of: "%%f", with: "%f")
         
         if format.hasPrefix("%#@"), format.hasSuffix("@"), let value = arguments.first {
             return String.localizedStringWithFormat(

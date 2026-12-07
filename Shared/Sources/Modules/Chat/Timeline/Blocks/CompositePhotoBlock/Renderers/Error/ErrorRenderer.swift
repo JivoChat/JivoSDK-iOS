@@ -16,8 +16,21 @@ final class ErrorRenderer: UIView, Renderer {
     private lazy var errorDescriptionLabel = UILabel()
     
     private var imageScale = CGFloat(1.0)
+    private var tapHandler: () -> Void = {}
     
-    func configure(image: UIImage?, errorDescription: String?, style: Style) {
+    init() {
+        super.init(frame: .zero)
+        
+        mainContainer.addGestureRecognizer(
+            UITapGestureRecognizer(target: self, action: #selector(handleContainerTap))
+        )
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func configure(image: UIImage?, errorDescription: String?, style: Style, tapHandler: @escaping () -> Void) {
         contentView.isHidden = false
         
         imageView.image = image
@@ -27,6 +40,7 @@ final class ErrorRenderer: UIView, Renderer {
         errorDescriptionLabel.text = errorDescription
         
         imageScale = style.iconScale
+        self.tapHandler = tapHandler
         
         backgroundColor = style.backgroundColor
         errorDescriptionLabel.font = JVDesign.fonts.resolve(.light(12), scaling: .subheadline)
@@ -71,6 +85,10 @@ final class ErrorRenderer: UIView, Renderer {
         mainContainer.addSubview(errorDescriptionLabel)
         contentView.addSubview(mainContainer)
         addSubview(contentView)
+    }
+    
+    @objc private func handleContainerTap() {
+        tapHandler()
     }
 }
 

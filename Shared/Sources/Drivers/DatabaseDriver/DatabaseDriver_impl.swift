@@ -324,6 +324,12 @@ class JVDatabaseDriver: JVIDatabaseDriver {
         }
     }
     
+    func removeAll(preserveClientSessions: Bool) {
+        _ = context.performTransaction { ctx in
+            ctx.removeAll(preserveClientSessions: preserveClientSessions)
+        }
+    }
+    
     private var context: JVIDatabaseContext {
         if Thread.isMainThread {
             if let object = readonlyContext {

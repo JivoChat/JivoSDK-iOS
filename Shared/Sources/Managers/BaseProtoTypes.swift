@@ -15,6 +15,11 @@ protocol IProto: INetworkingEventDecoder {
 protocol IProtoEventSubject {
 }
 
+struct ProtoRestFailure: IProtoEventSubject {
+    let kindID: UUID
+    let failure: RestConnectionFailure
+}
+
 struct ProtoEventSubjectPayload { }
 protocol IProtoEventSubjectPayloadAny { }
 protocol IProtoEventSubjectPayloadModel: IProtoEventSubjectPayloadAny {
@@ -26,13 +31,16 @@ protocol IProtoEventSubjectPayloadModel: IProtoEventSubjectPayloadAny {
 struct ProtoEventContext {
     let object: Any?
     let backsignal: JVBroadcastTool<Any>
+    let connectionTurn: UUID?
     
     init(
         object: Any?,
-        backsignal: JVBroadcastTool<Any>
+        backsignal: JVBroadcastTool<Any>,
+        connectionTurn: UUID? = nil
     ) {
         self.object = object
         self.backsignal = backsignal
+        self.connectionTurn = connectionTurn
     }
 }
 

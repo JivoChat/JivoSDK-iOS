@@ -1,6 +1,6 @@
 Pod::Spec.new do |root|
     root.name = 'JivoSDK'
-    root.version = '5.4.0-rc.1'
+    root.version = '5.4.0-rc.2'
     root.homepage = 'https://github.com/JivoChat'
     root.authors = { "Anton Karpushko" => "karpushko@jivosite.net", "Stan Potemkin" => "potemkin@jivosite.net" }
     root.summary = 'Jivo business chat Mobile SDK'
@@ -8,7 +8,7 @@ Pod::Spec.new do |root|
     root.source = { :git => 'https://github.com/JivoChat/JivoSDK-iOS.git', :tag => "v#{root.version}" }
     root.info_plist = {"CFBundleShortVersionString" => "#{root.version.version.partition('-').first}", "JVPackageVersion" => "#{root.version}"}
     root.swift_versions = ['5.5', '5.6', '5.7', '5.8', '5.9']
-    root.ios.deployment_target = '12.0'
+    root.ios.deployment_target = '15.0'
     root.default_subspec = 'SDK'
 
     root.script_phase = {

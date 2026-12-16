@@ -20,7 +20,7 @@ protocol IRemoteStorageService: IRemoteStorageServiceDown, IRemoteStorageService
 protocol IRemoteStorageServiceDown {
     func retrieveURL(endpoint: String?, originURL: URL, quality: RemoteStorageQuality, on completionQueue: DispatchQueue, completion: @escaping (URL?) -> Void)
     func retrieveCachedURL(originURL: URL, quality: RemoteStorageQuality) -> URL?
-    func retrieveFile(endpoint: String?, originURL: URL, quality: RemoteStorageQuality, caching: RemoteStorageCaching, on callbackQueue: DispatchQueue, callback: @escaping (RemoteStorageFileResource) -> Void)
+    func retrieveFile(endpoint: String?, originURL: URL, quality: RemoteStorageQuality, byteLimit: Int64?, caching: RemoteStorageCaching, on callbackQueue: DispatchQueue, callback: @escaping (RemoteStorageFileResource) -> Void)
     func retrieveMeta(endpoint: String?, originURL: URL, caching: RemoteStorageCaching, on completionQueue: DispatchQueue, completion: @escaping (Result<RemoteStorageFileInfo, RemoteStorageFileInfoError>) -> Void)
 }
 
@@ -112,6 +112,7 @@ enum RemoteStorageResourceRetrievingError {
     case forbidden
     case notFound
     case unableToSignURL
+    case tooLarge
     case unknown(statusCode: Int?, error: Error?)
 }
 
@@ -232,12 +233,13 @@ final class RemoteStorageService: IRemoteStorageService {
         )
     }
     
-    func retrieveFile(endpoint: String?, originURL: URL, quality: RemoteStorageQuality, caching: RemoteStorageCaching, on callbackQueue: DispatchQueue, callback: @escaping (RemoteStorageFileResource) -> Void) {
+    func retrieveFile(endpoint: String?, originURL: URL, quality: RemoteStorageQuality, byteLimit: Int64?, caching: RemoteStorageCaching, on callbackQueue: DispatchQueue, callback: @escaping (RemoteStorageFileResource) -> Void) {
         let engine = pickEngineDown(url: originURL)
         engine.retrieveFile(
             endpoint: endpoint,
             originURL: originURL,
             quality: quality,
+            byteLimit: byteLimit,
             caching: caching,
             on: callbackQueue,
             callback: callback)

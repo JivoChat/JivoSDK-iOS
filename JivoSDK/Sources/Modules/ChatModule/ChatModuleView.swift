@@ -115,10 +115,18 @@ final class JVChatModuleViewController
             navigationItem.subtitleView = titleControl
         }
         else {
-            navigationItem.titleView = titleControl
+            if #available(iOS 26.0, *) {
+                navigationItem.subtitleView = titleControl
+            } else {
+                navigationItem.titleView = titleControl
+            }
         }
         #else
-        navigationItem.titleView = titleControl
+        if #available(iOS 26.0, *) {
+            navigationItem.subtitleView = titleControl
+        } else {
+            navigationItem.titleView = titleControl
+        }
         #endif
         
         titleControl.isUserInteractionEnabled = true

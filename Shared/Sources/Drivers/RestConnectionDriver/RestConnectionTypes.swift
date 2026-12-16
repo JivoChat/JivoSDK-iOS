@@ -9,6 +9,15 @@
 import Foundation
 import JMCodingKit
 
+enum RestConnectionFailure: Error {
+    case transport(Error)
+    case timeout
+    case cancelled
+    case invalidURL
+    case unavailable
+    case invalidResponse
+}
+
 enum RestRequestMethod: String {
     case get = "GET"
     case post = "POST"

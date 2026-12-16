@@ -28,6 +28,7 @@ fileprivate let fullGenerator = JournalFullGenerator()
 enum JournalSubsystem: String {
     case auth
     case general
+    case networkState
     case guests
     case phone
     case tools

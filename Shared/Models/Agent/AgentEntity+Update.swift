@@ -42,7 +42,7 @@ extension AgentEntity {
             m_calling_destination = (c.callingDestination > -1 ? Int16(c.callingDestination) : m_calling_destination)
             m_calling_options = Int16(c.callingOptions)
             m_title = c.title
-            m_worktime = context.upsert(of: AgentWorktimeEntity.self, with: c.worktime)
+            m_worktime = c.worktime == nil ? m_worktime : context.upsert(of: AgentWorktimeEntity.self, with: c.worktime)
             m_is_working = c.isWorking ?? m_is_working
             m_session = context.upsert(of: AgentSessionEntity.self, with: c.session) ?? m_session
             m_has_session = (m_session != nil)

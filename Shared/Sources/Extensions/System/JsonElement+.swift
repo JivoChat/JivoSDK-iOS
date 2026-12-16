@@ -51,3 +51,15 @@ extension JsonElement {
 func +(lhs: JsonElement, rhs: JsonElement) -> JsonElement {
     return lhs.merged(with: rhs)
 }
+
+extension JsonElement {
+    public var description: String {
+        let coder = JsonCoder()
+        return coder.encodeToRaw(self) ?? ""
+    }
+    
+    public var debugDescription: String {
+        let coder = JsonCoder()
+        return coder.encodeToRaw(self, options: [.pretty]) ?? description
+    }
+}

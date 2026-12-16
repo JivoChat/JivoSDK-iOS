@@ -29,4 +29,5 @@ enum NetworkingSubRestEvent {
     }
     
     case response(SubjectID, URL, Response)
+    case failure(SubjectID, URL?, RestConnectionFailure)
 }

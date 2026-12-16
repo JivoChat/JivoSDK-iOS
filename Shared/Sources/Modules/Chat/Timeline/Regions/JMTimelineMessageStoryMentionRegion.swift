@@ -34,6 +34,7 @@ final class JMTimelineMessageStoryMentionRegion: JMTimelineMessageCanvasRegion {
         if let info = info as? JMTimelineMessagePhotoInfo {
             imageBlock.configure(
                 url: info.url,
+                byteLimit: nil,
                 originalSize: CGSize(
                     width: CGFloat(info.width),
                     height: CGFloat(info.height)

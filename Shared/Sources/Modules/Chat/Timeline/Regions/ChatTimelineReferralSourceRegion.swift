@@ -48,6 +48,7 @@ final class ChatTimelineReferralSourceRegion: JMTimelineMessageCanvasRegion {
             if let imageInfo = info.imageInfo {
                 imageBlock.configure(
                     url: imageInfo.url,
+                    byteLimit: nil,
                     originalSize: CGSize(width: imageInfo.width, height: imageInfo.height),
                     cropped: true,
                     allowFullscreen: true,

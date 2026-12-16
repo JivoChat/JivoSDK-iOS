@@ -11,4 +11,5 @@ import JFWebSocket
 
 final class WebSocketVerbose: WebSocket {
     var chain: JournalChild?
+    var connectionTurn: UUID?
 }

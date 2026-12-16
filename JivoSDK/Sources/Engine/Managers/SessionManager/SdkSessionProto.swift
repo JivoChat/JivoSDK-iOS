@@ -13,7 +13,13 @@ enum SdkSessionProtoEventSubject: IProtoEventSubject {
     case connectionConfig(ProtoEventSubjectPayload.ConnectionConfig)
     case pushRegistration(ProtoEventSubjectPayload.PushRegistration)
     case socketOpen
-    case socketClose(kind: APIConnectionCloseCode, error: Error?)
+    case socketClose(reason: SdkSessionProtoCloseReason, error: Error?)
+}
+
+// SDK-only authentication classification; shared transport carries the original code/reason.
+enum SdkSessionProtoCloseReason {
+    case connection(APIConnectionCloseCode)
+    case tokenExpired
 }
 
 extension ProtoTransactionKind {
@@ -36,7 +42,7 @@ protocol ISdkSessionProto: IProto {
     func requestConfig(channelId: String) -> INetworking
 
     @discardableResult
-    func connectToLive(host: String, port: Int?, credentials: SdkSessionProtoLiveCredentials) -> Bool
+    func connectToLive(host: String, port: Int?, credentials: SdkSessionProtoLiveCredentials, connectionTurn: UUID) -> Bool
 }
 
 enum SdkSessionProtoLiveCredentials {
@@ -94,7 +100,7 @@ class SdkSessionProto: BaseProto, ISdkSessionProto {
         return networking
     }
     
-    func connectToLive(host: String, port: Int?, credentials: SdkSessionProtoLiveCredentials) -> Bool {
+    func connectToLive(host: String, port: Int?, credentials: SdkSessionProtoLiveCredentials, connectionTurn: UUID) -> Bool {
         guard let url = URL(string: host),
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else {
@@ -113,7 +119,7 @@ class SdkSessionProto: BaseProto, ISdkSessionProto {
         }
         
         if let finalUrl = components.url {
-            networking.connect(url: finalUrl)
+            networking.connect(url: finalUrl, connectionTurn: connectionTurn)
             return true
         }
         else {
@@ -165,24 +171,27 @@ class SdkSessionProto: BaseProto, ISdkSessionProto {
     
     private func decodeSocketClose(identifier: UUID, code: Int, reason: String, error: Error?) -> SdkSessionProtoEventSubject? {
         switch code {
+        // Confirmed server contract, including refusal before open. Classify before sessionEnd.
+        case connectionSessionEndCode where reason == "Token Expired":
+            return .socketClose(reason: .tokenExpired, error: error)
         case connectionNormalCloseCode:
-            return SdkSessionProtoEventSubject.socketClose(kind: .connectionBreak, error: error)
+            return .socketClose(reason: .connection(.connectionBreak), error: error)
         case connectionSessionEndCode where reason.lowercased().contains("blacklist"):
-            return SdkSessionProtoEventSubject.socketClose(kind: .blacklist, error: error)
+            return .socketClose(reason: .connection(.blacklist), error: error)
         case connectionSessionEndCode where reason.lowercased().contains("deleted"):
-            return SdkSessionProtoEventSubject.socketClose(kind: .deleted, error: error)
+            return .socketClose(reason: .connection(.deleted), error: error)
         case connectionSessionEndCode where reason.lowercased().contains("sanctions"):
-            return SdkSessionProtoEventSubject.socketClose(kind: .sanctions, error: error)
+            return .socketClose(reason: .connection(.sanctions), error: error)
         case connectionSessionEndCode where error == nil:
-            return SdkSessionProtoEventSubject.socketClose(kind: .sessionEnd, error: error)
+            return .socketClose(reason: .connection(.sessionEnd), error: error)
         case connectionAbsentCode:
-            return SdkSessionProtoEventSubject.socketClose(kind: .missingConnection, error: error)
+            return .socketClose(reason: .connection(.missingConnection), error: error)
         case connectionNotReachableCode:
-            return SdkSessionProtoEventSubject.socketClose(kind: .missingConnection, error: error)
+            return .socketClose(reason: .connection(.missingConnection), error: error)
         case connectionMissingPongCode:
-            return SdkSessionProtoEventSubject.socketClose(kind: .missingConnection, error: error)
+            return .socketClose(reason: .connection(.missingConnection), error: error)
         default:
-            return SdkSessionProtoEventSubject.socketClose(kind: .unknown(code), error: error)
+            return .socketClose(reason: .connection(.unknown(code)), error: error)
         }
     }
     

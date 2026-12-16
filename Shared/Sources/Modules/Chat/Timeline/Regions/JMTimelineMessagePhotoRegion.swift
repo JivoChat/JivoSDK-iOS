@@ -69,6 +69,7 @@ final class JMTimelineMessagePhotoRegion: JMTimelineMessageCanvasRegion {
             let meta = info.scaleMeta(minimum: 120, maximum: 150)
             imageBlock.configure(
                 url: info.url,
+                byteLimit: info.byteLimit,
                 originalSize: meta.size,
                 cropped: meta.cropped,
                 allowFullscreen: info.allowFullscreen,

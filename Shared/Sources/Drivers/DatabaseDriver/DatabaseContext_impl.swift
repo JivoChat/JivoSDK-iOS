@@ -180,20 +180,99 @@ final class JVDatabaseContext: JVIDatabaseContext {
     
     @discardableResult
     func removeAll() -> Bool {
-        guard let store = storeCoordinator.persistentStores.first,
-              let storeUrl = store.url
-        else {
-            return false
-        }
-        
-        do {
-            try storeCoordinator.remove(store)
-            FileManager.default.jv_removeItem(at: storeUrl, strategy: .satellites)
-            try storeCoordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: storeUrl)
-            return true
-        }
-        catch {
-            return false
+        return removeAll(preserveClientSessions: false)
+    }
+    
+    @discardableResult
+    func removeAll(preserveClientSessions: Bool) -> Bool {
+        if preserveClientSessions {
+            let clientSessions = getObjects(ClientSessionEntity.self, options: nil)
+            
+            guard let store = storeCoordinator.persistentStores.first,
+                  let storeUrl = store.url
+            else {
+                return false
+            }
+            
+            do {
+                try storeCoordinator.remove(store)
+                FileManager.default.jv_removeItem(at: storeUrl, strategy: .satellites)
+                try storeCoordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: storeUrl)
+                
+                for session in clientSessions {
+                    guard let newSession = NSEntityDescription.insertNewObject(forEntityName: "ClientSessionEntity", into: context) as? ClientSessionEntity else { continue }
+                    
+                    newSession.m_creation_ts = session.m_creation_ts
+                    newSession.m_last_ip = session.m_last_ip
+                    
+                    if let utm = session.m_utm {
+                        guard let newUtm = NSEntityDescription.insertNewObject(forEntityName: "ClientSessionUtmEntity", into: context) as? ClientSessionUtmEntity else { continue }
+                        newUtm.m_campaign = utm.m_campaign
+                        newUtm.m_content = utm.m_content
+                        newUtm.m_medium = utm.m_medium
+                        newUtm.m_source = utm.m_source
+                        newUtm.m_keyword = utm.m_keyword
+                        newSession.m_utm = newUtm
+                    }
+                    
+                    if let geo = session.m_geo {
+                        guard let newGeo = NSEntityDescription.insertNewObject(forEntityName: "ClientSessionGeoEntity", into: context) as? ClientSessionGeoEntity else { continue }
+                        newGeo.m_city = geo.m_city
+                        newGeo.m_country = geo.m_country
+                        newGeo.m_country_code = geo.m_country_code
+                        newGeo.m_region = geo.m_region
+                        newGeo.m_organization = geo.m_organization
+                        newSession.m_geo = newGeo
+                    }
+                    
+                    if let startPage = session.m_start_page {
+                        guard let newStartPage = NSEntityDescription.insertNewObject(forEntityName: "PageEntity", into: context) as? PageEntity else { continue }
+                        newStartPage.m_title = startPage.m_title
+                        newStartPage.m_url = startPage.m_url
+                        newSession.m_start_page = newStartPage
+                    }
+                    
+                    if let currentPage = session.m_current_page {
+                        guard let newCurrentPage = NSEntityDescription.insertNewObject(forEntityName: "PageEntity", into: context) as? PageEntity else { continue }
+                        newCurrentPage.m_title = currentPage.m_title
+                        newCurrentPage.m_url = currentPage.m_url
+                        newSession.m_current_page = newCurrentPage
+                    }
+                    
+                    for page in session.m_history?.allObjects as? [PageEntity] ?? [] {
+                        guard let newPage = NSEntityDescription.insertNewObject(forEntityName: "PageEntity", into: context) as? PageEntity else { continue }
+                        newPage.m_title = page.m_title
+                        newPage.m_url = page.m_url
+                        newSession.addToM_history(newPage)
+                    }
+                }
+                
+                
+                if context.hasChanges {
+                    try context.save()
+                }
+                
+                return true
+            }
+            catch {
+                return false
+            }
+        } else {
+            guard let store = storeCoordinator.persistentStores.first,
+                  let storeUrl = store.url
+            else {
+                return false
+            }
+            
+            do {
+                try storeCoordinator.remove(store)
+                FileManager.default.jv_removeItem(at: storeUrl, strategy: .satellites)
+                try storeCoordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: storeUrl)
+                return true
+            }
+            catch {
+                return false
+            }
         }
     }
     

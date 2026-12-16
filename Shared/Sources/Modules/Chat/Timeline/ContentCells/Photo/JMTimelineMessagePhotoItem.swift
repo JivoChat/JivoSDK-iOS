@@ -13,6 +13,7 @@ import JMTimelineKit
 struct JMTimelineMessagePhotoInfo: JMTimelineInfo {
     let quotedMessage: MessageEntity?
     let url: URL
+    let byteLimit: Int64?
     let width: Int
     let height: Int
     let caption: String?

@@ -17,14 +17,27 @@ final class NetworkingEventDispatcher: INetworkingEventDispatcher {
     
     private let outputThread: JVIDispatchThread
     private let slicer: INetworkingSlicer?
+    private let acceptsSocketEvent: ((UUID?) -> Bool)?
+    private let didDeliverSocketClose: ((UUID?) -> Void)?
+    private let acceptsRestEvent: ((ProtoEventContext?) -> Bool)?
     
     private let parsingQueue: DispatchQueue
     private var items = [Item]()
     
-    init(outputThread: JVIDispatchThread, parsingQueue: DispatchQueue, slicer: INetworkingSlicer?) {
+    init(
+        outputThread: JVIDispatchThread,
+        parsingQueue: DispatchQueue,
+        slicer: INetworkingSlicer?,
+        acceptsSocketEvent: ((UUID?) -> Bool)? = nil,
+        didDeliverSocketClose: ((UUID?) -> Void)? = nil,
+        acceptsRestEvent: ((ProtoEventContext?) -> Bool)? = nil
+    ) {
         self.outputThread = outputThread
         self.parsingQueue = parsingQueue
         self.slicer = slicer
+        self.acceptsSocketEvent = acceptsSocketEvent
+        self.didDeliverSocketClose = didDeliverSocketClose
+        self.acceptsRestEvent = acceptsRestEvent
         
         slicer?.signal.attachObserver { [weak self] events in
             self?.handleSlicedEvents(events)
@@ -56,14 +69,26 @@ final class NetworkingEventDispatcher: INetworkingEventDispatcher {
         }
         
         let handlers = items.compactMap(\.handler)
-        return outputThread.async {
-            handlers.forEach { handler in
+        if let acceptsSocketEvent = acceptsSocketEvent {
+            // The SDK slicer emits on outputThread, including a synchronous terminal flush.
+            for handler in handlers {
+                guard events.allSatisfy({ acceptsSocketEvent($0.context?.connectionTurn) }) else { return }
                 handler.handleProtoEvent(transaction: events)
+            }
+        }
+        else {
+            outputThread.async {
+                handlers.forEach { $0.handleProtoEvent(transaction: events) }
             }
         }
     }
     
     private func handleNetworkEvent(_ event: NetworkingEvent) {
+        if acceptsSocketEvent != nil, case .socket = event.subject {
+            handleCorrelatedSocketEvent(event)
+            return
+        }
+        
         switch event.subject {
         case .socket(.payload(.atom)):
             for decoder in items.compactMap(\.decoder) {
@@ -80,18 +105,85 @@ final class NetworkingEventDispatcher: INetworkingEventDispatcher {
         }
     }
 
+    private func handleCorrelatedSocketEvent(_ event: NetworkingEvent) {
+        let decoders = items.compactMap(\.decoder)
+        let handlers = items.compactMap(\.handler)
+        let connectionTurn = event.context?.connectionTurn
+
+        switch event.subject {
+        case .socket(.payload(.atom)):
+            let bundles = decoders
+                .compactMap { $0.decodeToBundle(event: event.subject) }
+                .map { NetworkingEventBundle(payload: $0, context: event.context) }
+            
+            outputThread.async { [weak self] in
+                guard let self = self, self.acceptsSocketEvent?(connectionTurn) == true else { return }
+                // Reject stale parser results before they can change the accumulator origin.
+                bundles.forEach { self.slicer?.take($0) }
+            }
+        default:
+            let subject = decoders.lazy
+                .compactMap { $0.decodeToSubject(event: event.subject) }
+                .first
+            
+            outputThread.async { [weak self] in
+                guard let self = self, self.acceptsSocketEvent?(connectionTurn) == true else {
+                    return
+                }
+                
+                let isClose: Bool
+                if case .socket(.close) = event.subject {
+                    isClose = true
+                }
+                else {
+                    isClose = false
+                }
+                
+                if isClose {
+                    // All preceding parser results have reached this serial output thread.
+                    self.slicer?.flush()
+                }
+                
+                if let subject = subject {
+                    for handler in handlers {
+                        guard self.acceptsSocketEvent?(connectionTurn) == true else { return }
+                        handler.handleProtoEvent(subject: subject, context: event.context)
+                    }
+                }
+                
+                if isClose {
+                    self.didDeliverSocketClose?(connectionTurn)
+                }
+            }
+        }
+    }
+
     private func decodeAndHandle(networkEvent: NetworkingEvent) {
-        for decoder in items.compactMap(\.decoder) {
-            guard let subject = decoder.decodeToSubject(event: networkEvent.subject)
-            else {
-                continue
+        let subject: IProtoEventSubject?
+        if case .rest(.failure(let kindID, _, let failure)) = networkEvent.subject {
+            subject = ProtoRestFailure(kindID: kindID, failure: failure)
+        }
+        else {
+            subject = items.compactMap(\.decoder)
+                .lazy
+                .compactMap { $0.decodeToSubject(event: networkEvent.subject) }
+                .first
+        }
+        
+        guard let subject = subject else {
+            return
+        }
+
+        let handlers = items.compactMap(\.handler)
+        outputThread.async { [self] in
+            // Check once before fan-out: a handler may finish the accepted operation.
+            if case .rest = networkEvent.subject,
+               acceptsRestEvent?(networkEvent.context) == false {
+                return
             }
             
-            let handlers = items.compactMap(\.handler)
-            return outputThread.async {
-                for handler in handlers {
-                    handler.handleProtoEvent(subject: subject, context: networkEvent.context)
-                }
+            for handler in handlers {
+                handler.handleProtoEvent(subject: subject, context: networkEvent.context)
             }
         }
     }

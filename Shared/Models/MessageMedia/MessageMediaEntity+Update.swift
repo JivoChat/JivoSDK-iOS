@@ -27,6 +27,7 @@ extension MessageMediaEntity {
             m_title = c.title
             m_link = c.link
             m_text = c.text
+            m_is_external = c.isExternal
 
             let name = (c.title.jv_valuable ?? c.name).jv_trimmedZeros()
             if let performer = c.performer?.jv_trimmedZeros() {
@@ -57,13 +58,14 @@ final class JVMessageMediaGeneralChange: JVDatabaseModelChange {
     public let phone: String?
     public let link: String?
     public let text: String?
+    public let isExternal: Bool
 
     override var isValid: Bool {
         guard type != "error" else { return false }
         return true
     }
     
-    init(type: String, mime: String, name: String, link: String, size: Int, width: Int, height: Int) {
+    init(type: String, mime: String, name: String, link: String, size: Int, width: Int, height: Int, isExternal: Bool) {
         self.type = type
         self.mime = mime
         self.thumbLink = nil
@@ -81,6 +83,7 @@ final class JVMessageMediaGeneralChange: JVDatabaseModelChange {
         self.phone = nil
         self.link = nil
         self.text = nil
+        self.isExternal = isExternal
         super.init()
     }
     
@@ -102,6 +105,7 @@ final class JVMessageMediaGeneralChange: JVDatabaseModelChange {
         phone = json["phone"].string
         link = json["url"].string
         text = json["text"].string
+        isExternal = false
         super.init(json: json)
     }
 }

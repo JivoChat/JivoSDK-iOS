@@ -1,0 +1,11 @@
+{
+  "apiKey": "tgpak_ge3f6n3pnzutamdfga2xmmtwgzuwczzumn2gqmjqgjrxm4i",
+  "projectId": 16,
+  "apiUrl": "https://tolgee.jivosite.com",
+  "format": "APPLE_STRINGS",
+  "pull": {
+    "path": "Localizable.strings",
+    "format": "APPLE_STRINGS",
+    "filesTemplate": "./{languageTag}.lproj"
+  }
+}

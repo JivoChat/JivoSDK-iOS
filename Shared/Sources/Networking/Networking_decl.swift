@@ -18,7 +18,7 @@ protocol INetworking: AnyObject {
     var primaryDomain: String { get }
     func setPreferredDomain(_ domain: NetworkingDomain)
     func baseURL(module: String) -> URL
-    func connect(url: URL)
+    func connect(url: URL, connectionTurn: UUID?)
     func disconnect()
     func contextual(object: Any?) -> Self
     func flushContext() -> UUID
@@ -33,6 +33,12 @@ protocol INetworking: AnyObject {
     func resumeListening(flush: Bool)
     func cancelActiveRequests()
     func cancelBackgroundRequests()
+}
+
+extension INetworking {
+    func connect(url: URL) {
+        connect(url: url, connectionTurn: nil)
+    }
 }
 
 enum NetworkingDomain {

@@ -20,14 +20,14 @@ class SDKRestConnectionDriver: IRestConnectionDriver {
     private let urlSession: URLSession
     private let coder = JsonCoder()
     private var activeMutex = NSLock()
-    private var activeRequests: [URL: RepeatingRequest]
+    private var activeRequests: [UUID: (task: URLSessionDataTask, behavior: RestConnectionBehavior)]
     
     init() {
         urlSession = URLSession(configuration: makePrimarySessionConfig())
         activeRequests = Dictionary()
     }
     
-    func request(url: URL, options: RestRequestOptions, networkingHelper: INetworkingHelper, callback: ((RestConnectionResult) -> Void)?) {
+    func request(url: URL, options: RestRequestOptions, networkingHelper: INetworkingHelper, callback: ((Result<RestConnectionResult, RestConnectionFailure>) -> Void)?) {
         let query = options.query
             .reduce(JsonElement()) { buffer, item in
                 buffer.merged(with: item)
@@ -45,8 +45,8 @@ class SDKRestConnectionDriver: IRestConnectionDriver {
             return c
         }()
         
-        guard let url = components.url else {
-            journal {"Failed generating the URL object from components[\(components)]"}
+        guard let url = components.url, url.host?.isEmpty == false else {
+            callback?(.failure(.invalidURL))
             return
         }
         
@@ -110,44 +110,46 @@ class SDKRestConnectionDriver: IRestConnectionDriver {
             return req
         }()
 
-        let operation = RepeatingRequest(repeatsCountLimit: 3) { [unowned self, coder = coder] repeatingRequest in
-            let task = self.urlSession.dataTask(with: request) { data, response, error in
-                self.activeMutex.lock()
-                self.activeRequests.removeValue(forKey: url)
-                self.activeMutex.unlock()
-                
-                guard let data = data,
-                      let httpResponse = response as? HTTPURLResponse,
-                      let url = httpResponse.url
-                else {
-                    journal {"Failed requesting url[\(String(describing: request.url))] with error[\(String(describing: error))]"}
-                    return
-                }
-                
-                let status = RestResponseStatus(rawValue: httpResponse.statusCode) ?? .unknown(httpResponse.statusCode)
-                let json = coder.decode(binary: data, encoding: .utf8) ?? .null
-                
-                DispatchQueue.main.async { [unowned self] in
-                    let result = RestConnectionResult(
-                        url: url,
-                        status: status,
-                        headers: stringHeaders(for: httpResponse.allHeaderFields),
-                        body: json
-                    )
-                    callback?(result)
+        let operationID = UUID()
+        let task = urlSession.dataTask(with: request) { [self] data, response, error in
+            activeMutex.lock()
+            let operation = activeRequests.removeValue(forKey: operationID)
+            activeMutex.unlock()
+            
+            guard operation != nil else {
+                return
+            }
+
+            let result: Result<RestConnectionResult, RestConnectionFailure>
+            if let error = error as NSError? {
+                switch (error.domain, error.code) {
+                case (NSURLErrorDomain, NSURLErrorTimedOut): result = .failure(.timeout)
+                case (NSURLErrorDomain, NSURLErrorCancelled): result = .failure(.cancelled)
+                default: result = .failure(.transport(error))
                 }
             }
-            
-            task.resume()
+            else if let response = response as? HTTPURLResponse {
+                result = .success(RestConnectionResult(
+                    url: response.url ?? url,
+                    status: RestResponseStatus(rawValue: response.statusCode) ?? .unknown(response.statusCode),
+                    headers: stringHeaders(for: response.allHeaderFields),
+                    body: data.flatMap { coder.decode(binary: $0, encoding: .utf8) } ?? .null
+                ))
+            }
+            else {
+                result = .failure(.invalidResponse)
+            }
+
+            DispatchQueue.main.async { callback?(result) }
         }
         
         journal(layer: .network) {"Network: requesting\n\((request.url?.absoluteString).jv_orEmpty)"}
         
         activeMutex.lock()
-        activeRequests[url] = operation
+        activeRequests[operationID] = (task, options.behavior)
         activeMutex.unlock()
         
-        operation.perform()
+        task.resume()
     }
     
     func upload(file: HTTPFileConfig, config: HTTPFileUploadConfig, callback: @escaping (HTTPUploadAck) -> Void) {
@@ -157,9 +159,23 @@ class SDKRestConnectionDriver: IRestConnectionDriver {
     }
     
     func cancelActiveRequests() {
+        activeMutex.lock()
+        let tasks = activeRequests.values.map(\.task)
+        activeMutex.unlock()
+        
+        tasks.forEach {
+            $0.cancel()
+        }
     }
-    
+
     func cancelBackgroundRequests() {
+        activeMutex.lock()
+        let tasks = activeRequests.values.compactMap { operation -> URLSessionDataTask? in
+            if case .ephemeral = operation.behavior { return operation.task }
+            return nil
+        }
+        activeMutex.unlock()
+        tasks.forEach { $0.cancel() }
     }
     
     private func handleRestRequestCompletion(

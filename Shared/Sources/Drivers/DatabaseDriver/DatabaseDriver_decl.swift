@@ -29,4 +29,5 @@ protocol JVIDatabaseDriver: AnyObject {
     func simpleRemove<OT: DatabaseEntity>(objects: [OT]) -> Bool
     func customRemove<OT: DatabaseEntity>(objects: [OT], recursive: Bool)
     func removeAll()
+    func removeAll(preserveClientSessions: Bool)
 }

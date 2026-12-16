@@ -82,14 +82,14 @@ class SdkClientManager: SdkManager, ISdkClientManager {
         return true
     }
     
-    private var apnsDeviceLiveTokenSyncable: String? = nil
+    private var shouldSyncApnsDeviceLiveToken = false
     var apnsDeviceLiveToken: String? {
         didSet {
             guard apnsDeviceLiveToken != oldValue else {
                 return
             }
             
-            apnsDeviceLiveTokenSyncable = apnsDeviceLiveToken
+            shouldSyncApnsDeviceLiveToken = true
             flushApnsTokenIfNeeded()
         }
     }
@@ -189,7 +189,6 @@ class SdkClientManager: SdkManager, ISdkClientManager {
         }
         
         if subsystems.contains(.artifacts) {
-            apnsDeviceLiveToken = nil
             unsubscribeDeviceFromApns(exceptActiveSubscriptions: false)
             
             withoutKeychainStoring {
@@ -217,8 +216,10 @@ class SdkClientManager: SdkManager, ISdkClientManager {
         switch event {
         case .accountConfigChanged(let newAccountConfig):
             accountConfigUpdated(to: newAccountConfig)
-        case .userIdentityChanged(let identity):
-            tokenUpdated(to: identity)
+        case .userIdentityChanged(.some):
+            thread.async { [weak self] in
+                self?.restoreClientContext()
+            }
         default:
             break
         }
@@ -259,6 +260,12 @@ class SdkClientManager: SdkManager, ISdkClientManager {
     }
     
     private func handleConnectionConfig(meta: ProtoEventSubjectPayload.ConnectionConfig, context: ProtoEventContext?) {
+        guard let requestContext = context?.object as? SdkSessionConnectionContext,
+              requestContext.userContextTurn == sessionContext.userContextTurn
+        else {
+            return
+        }
+
         guard meta.status == .success
         else {
             journal(layer: .network) {"Failed getting the connection config with @status[\(meta.status)]"}
@@ -266,6 +273,7 @@ class SdkClientManager: SdkManager, ISdkClientManager {
         }
         
         unsubscribeDeviceFromApns(exceptActiveSubscriptions: true)
+        flushApnsTokenIfNeeded()
     }
     
     private func handleMeTransaction(_ transaction: [NetworkingEventBundle]) {
@@ -315,27 +323,21 @@ class SdkClientManager: SdkManager, ISdkClientManager {
         }
         
         keychainDriver.userScope().retrieveAccessor(forToken: .siteID).number = newAccountConfig?.siteId
-        keychainDriver.userScope().retrieveAccessor(forToken: .channelId).string = newAccountConfig?.channelId
-    }
-    
-    private func tokenUpdated(to identity: SdkSessionUserIdentity?) {
-        let lastStoredToken = keychainDriver.userScope().retrieveAccessor(forToken: .token).string
-        if lastStoredToken != identity?.token {
-            storeToKeychain(identity?.token, ofProperty: .token, withType: \.string, usingClientToken: false)
-            restoreClientContext()
-        }
+        
+        shouldSyncApnsDeviceLiveToken = true
     }
     
     private func flushApnsTokenIfNeeded() {
         guard let accountConfig = sessionContext.accountConfig, accountConfig.siteId > 0,
               let clientId = clientContext.clientId,
-              let token = apnsDeviceLiveTokenSyncable
+              let token = apnsDeviceLiveToken,
+              shouldSyncApnsDeviceLiveToken
         else {
             return
         }
         
         defer {
-            apnsDeviceLiveTokenSyncable = nil
+            shouldSyncApnsDeviceLiveToken = false
         }
         
         let deviceId = uuidProvider.currentDeviceID
@@ -375,6 +377,8 @@ class SdkClientManager: SdkManager, ISdkClientManager {
             
         case let .failure(error):
             switch error {
+            case .transportFailure:
+                journal(layer: .notifications) {"APNS: request ended without an HTTP response"}
             case let .repositoryInternalError(credentials):
                 journal(layer: .notifications) {"APNS: failed unsubscribing, repository internal error for credentials\n\(credentials)\n"}
                 

@@ -18,7 +18,11 @@ extension NavigationBarConfigurator {
     func configureNavigationBar(button: NavigationBarCloseButton, target: AnyObject? = nil, backButtonTapAction: Selector? = nil) {
         let cancelButton = UIBarButtonItem(image: nil, style: .plain, target: target, action: backButtonTapAction)
         cancelButton.tintColor = JVDesign.colors.resolve(usage: .primaryForeground)
+        
         navigationItem.leftBarButtonItem = cancelButton
+        if #available(iOS 26.0, *) {
+            navigationItem.leftBarButtonItem?.hidesSharedBackground = true
+        }
         
         switch button {
         case .back:

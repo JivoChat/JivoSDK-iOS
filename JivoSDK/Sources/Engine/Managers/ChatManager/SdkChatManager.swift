@@ -524,7 +524,8 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
         
         guard let clientNumber = userContext.clientNumber,
               let channelId = sessionContext.accountConfig?.channelId,
-              let siteId = sessionContext.accountConfig?.siteId
+              let siteId = sessionContext.accountConfig?.siteId,
+              let userContextTurn = sessionContext.userContextTurn
         else {
             journal {"Failed sending the attachments: no credentials found"}
             return
@@ -539,10 +540,18 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
             channelId: channelId,
             siteId: siteId,
             completion: { [weak self] result in
-                self?.hanleAttachmentUploading(result: result)
-                
-                if self?.subUploader.uploadingAttachments.isEmpty ?? false {
-                    self?.notifyObservers(event: .attachmentsUploadSucceded, onQueue: .main)
+                self?.thread.async { [weak self] in
+                    guard let self = self,
+                          self.sessionContext.userContextTurn == userContextTurn
+                    else {
+                        return
+                    }
+
+                    self.hanleAttachmentUploading(result: result)
+
+                    if self.subUploader.uploadingAttachments.isEmpty {
+                        self.notifyObservers(event: .attachmentsUploadSucceded, onQueue: .main)
+                    }
                 }
             }
         )
@@ -1007,7 +1016,8 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
     }
     
     private func _requestRecentActivity() {
-        guard let accountConfig = sessionContext.accountConfig,
+        guard let userContextTurn = sessionContext.userContextTurn,
+              let accountConfig = sessionContext.accountConfig,
               accountConfig.siteId > .zero,
               let clientId = clientContext.clientId,
               let _ = sessionContext.localChatId
@@ -1016,6 +1026,7 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
         }
     
         proto
+            .contextual(object: SdkChatRecentActivityContext(userContextTurn: userContextTurn))
             .requestRecentActivity(
                 endpoint: keychainDriver.userScope().retrieveAccessor(forToken: .endpoint).string,
                 siteId: accountConfig.siteId,
@@ -1031,20 +1042,27 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
     // MARK: BaseManager methods
     
     public override func handleProtoEvent(subject: IProtoEventSubject, context: ProtoEventContext?) {
+        if let failure = subject as? ProtoRestFailure,
+           failure.kindID == ProtoEventSubjectPayload.RecentActivity.kindId {
+            // Transport failure is not a business no-access response; leave chat state intact.
+            journal(layer: .logic) {"Recent activity request ended without an HTTP response"}
+            return
+        }
+        
         switch subject as? SdkSessionProtoEventSubject {
         case .connectionConfig(let meta):
             handleConnectionConfig(meta: meta, context: context)
         case .socketOpen:
             handleSocketOpened()
-        case let .socketClose(kind, error):
-            handleSocketClosed(kind: kind, error: error)
+        case .socketClose(let reason, let error):
+            handleSocketClosed(reason: reason, error: error)
         default:
             break
         }
         
         switch subject as? SdkChatProtoEventSubject {
         case .recentActivity(let meta):
-            handleRecentMessages(meta: meta)
+            handleRecentMessages(meta: meta, context: context)
         default:
             break
         }
@@ -1078,8 +1096,12 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
 
     private func _handlePipelineTurnInactiveEvent(subsystems: SdkManagerSubsystem) {
         if subsystems.contains(.connection) {
+            // The synthetic close of an intentional disconnect is dropped as stale.
+            historyState.remoteHasContent = false
+            userDataReceivingMode = .channel
             subOffline.reactToInactiveConnection()
             subHello.reactToInactiveConnection()
+            subSender.reactToInactiveConnection()
             unreadNumber = 0
         }
         
@@ -1474,6 +1496,13 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
     }
     
     private func handleConnectionConfig(meta: ProtoEventSubjectPayload.ConnectionConfig, context: ProtoEventContext?) {
+        guard let requestContext = context?.object as? SdkSessionConnectionContext,
+              requestContext.userContextTurn == sessionContext.userContextTurn,
+              meta.status == .success
+        else {
+            return
+        }
+
         globalRateConfig = meta.body.rateConfig
         
         _requestRecentActivity()
@@ -1496,7 +1525,7 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
         subSender.reactToActiveConnection()
     }
     
-    private func handleSocketClosed(kind: APIConnectionCloseCode, error: Error?) {
+    private func handleSocketClosed(reason: SdkSessionProtoCloseReason, error: Error?) {
         historyState.remoteHasContent = false
         userDataReceivingMode = .channel
         
@@ -1504,15 +1533,24 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
         subHello.reactToInactiveConnection()
         subSender.reactToInactiveConnection()
         
-        switch kind {
-        case .deleted:
+        switch reason {
+        case .connection(.deleted):
             notifyPipeline(event: .turnInactive(.communication))
-        default:
+        case .tokenExpired:
+            // Keep transport-close bookkeeping without ending the user session.
+            break
+        case .connection:
             break
         }
     }
     
-    private func handleRecentMessages(meta: ProtoEventSubjectPayload.RecentActivity) {
+    private func handleRecentMessages(meta: ProtoEventSubjectPayload.RecentActivity, context: ProtoEventContext?) {
+        guard let requestContext = context?.object as? SdkChatRecentActivityContext,
+              requestContext.userContextTurn == sessionContext.userContextTurn
+        else {
+            return
+        }
+
         let hadRemoteLatestMessageId = historyState.remoteLatestMessageId.jv_hasValue
         historyState.remoteLatestMessageId = meta.body.latestMessageId
         
@@ -1826,9 +1864,13 @@ final class SdkChatManager: SdkManager, ISdkChatManager {
             return
         }
         
-        switch (subStorage.lastSyncedMessage(chatId: chatId)?.ID, historyState.remoteLatestMessageId) {
-        case (.none, _):
-            _notify(number: 0)
+        let secureLastMessageId = keychainDriver.userScope().retrieveAccessor(forToken: .chatLastMessageId)
+        let lastSyncedMessage = subStorage.lastSyncedMessage(chatId: chatId)?.ID ?? secureLastMessageId.number
+        let remoteLatestMessageId = historyState.remoteLatestMessageId
+        
+        switch (lastSyncedMessage, remoteLatestMessageId) {
+        case (.none, let knownId):
+            _notify(number: knownId == nil ? 0 : 1)
         case (.some, .none):
             _notify(number: 0)
         case (.some(let localId), .some(let knownId)):

@@ -37,6 +37,7 @@ struct SdkClientSubPusherCredentials: Equatable {
 }
 
 enum SdkClientSubPusherError: Error {
+    case transportFailure(RestConnectionFailure)
     case repositoryInternalError(credentials: [SdkClientSubPusherCredentials])
     case registerRequestFailure(withCode: RestResponseStatus, credentials: SdkClientSubPusherCredentials)
     case unregisterRequestFailure(withCode: RestResponseStatus, credentials: SdkClientSubPusherCredentials)
@@ -159,6 +160,12 @@ final class SdkClientSubPusher: ISdkClientSubPusher {
     }
     
     func handleProtoEvent(subject: IProtoEventSubject, context: ProtoEventContext?) {
+        if let failure = subject as? ProtoRestFailure,
+           failure.kindID == ProtoEventSubjectPayload.PushRegistration.kindID,
+           let request = context?.object as? RequestContext {
+            request.completion(.failure(.transportFailure(failure.failure)))
+            return
+        }
         switch subject as? SdkSessionProtoEventSubject {
         case .pushRegistration(let meta):
             handlePushRegistration(meta: meta, context: context)

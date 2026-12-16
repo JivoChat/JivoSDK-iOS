@@ -262,8 +262,10 @@ final class SdkEngine: ISdkEngine {
                 namespace: namespace,
                 defaultTimeInterval: 0.4,
                 prolongedTimeInterval: 0.5,
-                timersTolerance: 0.1
-            )
+                timersTolerance: 0.1,
+                outputThread: threads.workerThread
+            ),
+            sessionContext: sessionContext
         ).build()
         networkEventDispatcher.attach(to: networking.eventObservable)
         

@@ -29,11 +29,14 @@ enum NetworkingSubSocketEvent {
     case close(identifier: UUID, code: Int, reason: String, error: Error?)
 }
 
+// Keep the persistent socket identifier separate from an individual connection origin.
+typealias NetworkingSubSocketEmission = (event: NetworkingSubSocketEvent, connectionTurn: UUID?)
+
 protocol INetworkingSubSocket: AnyObject {
-    var eventObservable: JVBroadcastTool<NetworkingSubSocketEvent> { get }
+    var eventObservable: JVBroadcastTool<NetworkingSubSocketEmission> { get }
     var isConnecting: Bool { get }
     var isConnected: Bool { get }
-    func connect(to url: URL, withHeaders headers: [String: String])
+    func connect(to url: URL, withHeaders headers: [String: String], connectionTurn: UUID?)
     func disconnect()
     func sendRaw(message: String, supportsCaching: Bool)
     func sendAtom(json: JsonElement, supportsCaching: Bool)
